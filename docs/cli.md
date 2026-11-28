@@ -19,6 +19,17 @@ The vault directory comes from `--vault` or `MESH_VAULT`; the database from
 `--db` or `MESH_DB`. When only the vault is given, the database defaults to
 `$XDG_DATA_HOME/mesh/<vault>.duckdb` (the same name Neovim derives).
 
+Indexing skips `.git/`, `templates/`, and paths listed in a `.meshignore` file
+at the vault root. Each line is a path relative to the vault root (`#` starts
+a comment); a trailing `/` ignores a directory and its contents, `*` and `?`
+match within a path segment, and `**` spans directories. For example:
+
+```
+AGENTS.md
+docs/
+notes/scratch/*.md
+```
+
 Read commands open the database **read-only**: a database that belongs to a
 different vault is reported instead of being cleared.
 

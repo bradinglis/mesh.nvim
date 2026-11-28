@@ -1,6 +1,7 @@
 use crate::db::Db;
 use crate::note::Note;
 use crate::{Result, parse};
+use regex::Regex;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, Seek, SeekFrom};
@@ -13,19 +14,21 @@ pub struct Paths {
     deleted: Vec<PathBuf>,
     undecided: Vec<PathBuf>,
     current_state: HashMap<String, u64>,
+    ignore: Vec<Regex>,
 }
 
 impl Paths {
     pub(crate) fn go(db: &Db) -> Result<(Vec<String>, Vec<Note>, Vec<String>)> {
         let mut paths = Self::default();
-        paths.add_from_dir(&db.notes_path);
+        paths.ignore = Self::load_ignore(&db.notes_path);
+        paths.add_from_dir(&db.notes_path, &db.notes_path);
         paths.current_state = db.get_hashes()?;
         Ok(paths.process())
     }
 
-    fn add_from_dir(&mut self, dir: &Path) {
+    fn add_from_dir(&mut self, root: &Path, dir: &Path) {
         let dir_name = dir.file_name().and_then(|x| x.to_str()).unwrap_or("");
-        if dir_name == ".git" || dir_name == "templates" {
+        if dir_name == ".git" || dir_name == "templates" || self.is_ignored(root, dir) {
             return;
         }
 
@@ -36,12 +39,57 @@ impl Paths {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
-                self.add_from_dir(&path);
-            } else if path.extension().is_some_and(|extension| extension == "md") {
+                self.add_from_dir(root, &path);
+            } else if path.extension().is_some_and(|extension| extension == "md")
+                && !self.is_ignored(root, &path)
+            {
                 self.undecided.push(path);
             }
         }
     }
+
+    fn is_ignored(&self, root: &Path, path: &Path) -> bool {
+        let relative = path.strip_prefix(root).unwrap_or(path);
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        self.ignore.iter().any(|pattern| pattern.is_match(&relative))
+    }
+
+    /// Read `.meshignore` from the vault root. One path per line, relative to the
+/// vault root; `#` comments and blank lines are skipped. A trailing `/` means
+/// the directory and everything below it. `*` and `?` are wildcards that do
+/// not cross `/`, `**` crosses directories.
+fn load_ignore(root: &Path) -> Vec<Regex> {
+    let Ok(text) = fs::read_to_string(root.join(".meshignore")) else {
+        return Vec::new();
+    };
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| {
+            let is_dir = line.ends_with('/');
+            let pattern = line.trim_end_matches('/').trim_start_matches('/');
+            let mut source = String::from("^");
+            let mut chars = pattern.chars().peekable();
+            while let Some(ch) = chars.next() {
+                match ch {
+                    '*' if chars.peek() == Some(&'*') => {
+                        chars.next();
+                        source.push_str(".*");
+                    }
+                    '*' => source.push_str("[^/]*"),
+                    '?' => source.push_str("[^/]"),
+                    _ => source.push_str(&regex::escape(&ch.to_string())),
+                }
+            }
+            if is_dir {
+                source.push_str("(/|$)");
+            } else {
+                source.push('$');
+            }
+            Regex::new(&source).ok()
+        })
+        .collect()
+}
 
     fn process(&mut self) -> (Vec<String>, Vec<Note>, Vec<String>) {
         while let Some(path) = self.undecided.pop() {
@@ -146,5 +194,35 @@ mod tests {
         let (to_delete, to_create, _msg) = Paths::go(&db).unwrap();
         assert!(to_delete.is_empty());
         assert_eq!(to_create.len(), 2);
+    }
+
+    #[test]
+    fn skips_paths_listed_in_meshignore() {
+        let base = std::env::temp_dir().join(format!(
+            "mesh-ignore-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(base.join("docs")).unwrap();
+        fs::create_dir_all(base.join("sources")).unwrap();
+        fs::write(
+            base.join(".meshignore"),
+            "# documentation\nAGENTS.md\ndocs/\n",
+        )
+        .unwrap();
+        fs::write(base.join("AGENTS.md"), "[[id|Title]]\n").unwrap();
+        fs::write(base.join("docs/mesh.md"), "# Docs\n").unwrap();
+        fs::write(base.join("sources/s_one.md"), "---\nid: s_one\n---\n# One\n").unwrap();
+
+        let db_path = base.join("test.duckdb");
+        fs::create_dir_all(db_path.parent().unwrap()).unwrap();
+        let db = Db::init(&base, &db_path).unwrap();
+        let (to_delete, to_create, _msg) = Paths::go(&db).unwrap();
+        assert!(to_delete.is_empty());
+        assert_eq!(to_create.len(), 1);
+        let path = to_create[0].path.as_deref().unwrap();
+        assert_eq!(path, base.join("sources/s_one.md").as_path());
     }
 }
