@@ -5,7 +5,7 @@
 //! elsewhere, with `--format`/`--json`/`--jsonl` to choose explicitly.
 
 mod args;
-mod json;
+pub(crate) mod json;
 mod render;
 
 use std::io::{IsTerminal, Write};
@@ -34,6 +34,7 @@ USAGE:
 COMMANDS:
     update                     Index the vault (scan and update the database)
     embed [--warm]             Refresh embeddings (--warm only loads the model)
+    serve                      Serve the zettelkasten web frontend
     notes                      List notes
     thin-notes                 List notes without tags or authors
     lines                      List note body lines
@@ -57,6 +58,8 @@ OPTIONS:
     --pretty                   Pretty-print JSON
     --limit <n>                Max rows and search results (default 100)
     --all                      Do not cap the number of rows
+    --bind <addr>              Address for `serve` (default 127.0.0.1:7788)
+    --port <n>                 Port for `serve` (overrides port in --bind)
     --no-color                 Disable ANSI colour (env NO_COLOR)
     -q, --quiet                Suppress status messages
     -h, --help                 Show this help
@@ -123,6 +126,23 @@ fn execute(inv: &Invocation) -> Result<(), String> {
                 let message = run_embed(&vault, &db, g)?;
                 emit_message(&message, format, g);
             }
+        }
+        Command::Serve => {
+            let vault = vault_from(g);
+            let db_path = resolve_db(g, vault.as_deref())?;
+            if !Path::new(&db_path).exists() {
+                return Err(format!(
+                    "no database at {db_path}; run `mesh update` first or pass --db"
+                ));
+            }
+            let bind = serve_bind(g);
+            crate::web::serve(crate::web::ServeConfig {
+                db_path,
+                vault_path: vault,
+                bind,
+                quiet: g.quiet,
+            })
+            .map_err(stringify)?;
         }
         Command::Id(title) => {
             emit_data(DbValue::String(api::id_gen(title)), format, g, color, &[]);
@@ -289,6 +309,21 @@ fn data_home() -> Result<PathBuf, String> {
     }
     let home = std::env::var_os("HOME").ok_or("HOME is not set; pass --db explicitly")?;
     Ok(PathBuf::from(home).join(".local/share"))
+}
+
+fn serve_bind(g: &GlobalOpts) -> String {
+    let mut bind = g
+        .bind
+        .clone()
+        .unwrap_or_else(|| "127.0.0.1:7788".to_string());
+    if let Some(port) = g.port {
+        if let Some((host, _)) = bind.rsplit_once(':') {
+            bind = format!("{host}:{port}");
+        } else {
+            bind = format!("{bind}:{port}");
+        }
+    }
+    bind
 }
 
 fn emit_data(value: DbValue, format: Format, g: &GlobalOpts, color: bool, preferred: &[&str]) {

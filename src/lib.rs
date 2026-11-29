@@ -14,6 +14,7 @@ pub mod parse;
 pub mod results;
 pub mod semantic_search;
 pub mod trier;
+pub mod web;
 
 pub use db::DbValue;
 use mlua::Function;
