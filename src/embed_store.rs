@@ -120,6 +120,25 @@ impl Db {
             }
         }
 
+        // Resolve anchor targets to their owning note so reference titles from
+        // section-level citations enrich the citing note's chunk as well.
+        for (note_id, title) in self.query_all(
+            "select distinct r.note_id, coalesce(n.note_title, n.note_id)
+             from refs r
+             left join anchors a on a.anchor_id = r.to_anchor
+             join notes n on n.note_id = coalesce(a.note_id, r.to_anchor)
+             where r.kind = 'frontmatter_reference' and r.note_id != n.note_id
+             order by 2",
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )? {
+            if let Some(&i) = index.get(&note_id) {
+                let titles = &mut notes[i].ref_titles;
+                if !titles.contains(&title) && titles.len() < 12 {
+                    titles.push(title);
+                }
+            }
+        }
+
         for (note_id, parent) in self.query_all(
             "select r.note_id, coalesce(n.note_title, n.note_id)
              from refs r join notes n on n.note_id = r.to_anchor

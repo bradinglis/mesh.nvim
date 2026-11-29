@@ -60,6 +60,9 @@ The numbers above and in the sweep below predate the result caps (`max_per_note`
 
 Findings:
 
+- **Level-1 heading chunks are now skipped** because the note-level chunk already carries the title and body opening; previously short notes produced two near-identical hits. Note chunk headers also include the titles of frontmatter-referenced notes (resolved through anchors), so a note citing sections of a work carries that work's vocabulary.
+- **Tag-named prompts get graph weight 0.2 by default** (`#value-form`, etc.). Plain prompts keep graph 0: inferred pseudo-seeds remain noisy, and an explicit `#tag` is a deliberate conceptual seed. `--graph 0` still overrides it.
+- **Backlinks now count section-level links to a note**, not only links whose target is exactly the note id.
 - **The parent title in chunk context was the largest quality fix so far.** It fixed the only remaining set A miss without changing set B.
 - **Graph is no longer clearly harmful.** After re-chunking, graph weight 0.2 keeps 10/10 on A and 12/12 on B, with A MRR 0.861 versus 0.863 and B MRR 0.958 versus 0.917. That is a difference of one rank step on A and one query's rank on B, i.e. within the noise of 22 queries. Prompt search keeps graph weight 0 because pseudo-seeds remain the least predictable part of the score; note search keeps it because links are its main relationship signal. A larger golden set would be needed to justify re-enabling it for prompts.
 - **Keyword 0.2 is still the best setting.** Raising it to 0.4 lowers set A MRR from 0.863 to 0.796.

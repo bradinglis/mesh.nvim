@@ -96,6 +96,10 @@ record (paths, scores, and the individual signal weights).
 | `--[no-]refine-line` | Refine hits to the best matching line |
 | `--semantic <f>` `--keyword <f>` `--graph <f>` | Override signal weights |
 
+A prompt containing `#tags` uses graph weight 0.2 by default (plain prompts use 0);
+an explicit `--graph` always wins. `backlinks` also reports links to any section
+of a note, not just to the note id itself.
+
 ## Exit codes
 
 | Code | Meaning |

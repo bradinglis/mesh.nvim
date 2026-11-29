@@ -24,6 +24,17 @@ const SNIPPET_CHARS: usize = 160;
 const LINK_WEIGHT: f32 = 1.0;
 const PARENT_WEIGHT: f32 = 0.8;
 const SHARED_AUTHOR_WEIGHT: f32 = 0.6;
+/// Prompts that name tags explicitly get a small graph boost: the tags are a
+/// deliberate conceptual seed, unlike the noisy pseudo-seeds inferred from hits.
+const TAG_GRAPH_WEIGHT: f32 = 0.2;
+
+fn prompt_weights(prompt_tags: &[String], overrides: WeightOverrides) -> Weights {
+    let mut base = Weights::default();
+    if !prompt_tags.is_empty() && overrides.graph.is_none() {
+        base.graph = TAG_GRAPH_WEIGHT;
+    }
+    overrides.apply(base)
+}
 
 const STOP_WORDS: &[&str] = &[
     "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "was", "with", "this",
@@ -652,7 +663,7 @@ pub fn search(
     let has_keyword = !terms.is_empty();
     let has_graph = !seeds.is_empty() || !prompt_tags.is_empty();
     let base = match query {
-        Query::Prompt { .. } => Weights::default(),
+        Query::Prompt { .. } => prompt_weights(&prompt_tags, opts.weights),
         Query::Note(_) => Weights::note_default(),
     };
     let weights = opts.weights.apply(base).effective(has_keyword, has_graph);
@@ -990,6 +1001,18 @@ mod tests {
     }
 
     #[test]
+    fn tag_prompts_get_graph_weight_unless_overridden() {
+        let tags = vec!["value-form".to_string()];
+        assert_eq!(prompt_weights(&[], WeightOverrides::default()).graph, 0.0);
+        assert_eq!(prompt_weights(&tags, WeightOverrides::default()).graph, 0.2);
+        let explicit = WeightOverrides {
+            graph: Some(0.0),
+            ..Default::default()
+        };
+        assert_eq!(prompt_weights(&tags, explicit).graph, 0.0);
+    }
+
+    #[test]
     fn weighted_jaccard_uses_weights() {
         let a: HashSet<String> = ["rare", "common"].iter().map(|s| s.to_string()).collect();
         let b: HashSet<String> = ["rare"].iter().map(|s| s.to_string()).collect();
@@ -1075,7 +1098,7 @@ mod search_tests {
                 "Alpha",
                 "note",
                 "marx",
-                "# Alpha\nMarx theory of value and reification.\n## Details\nThe commodity form and fetishism.\n",
+                "# Alpha\n## Reification\nMarx theory of value and reification.\n## Details\nThe commodity form and fetishism.\n",
             ),
         )
         .unwrap();
@@ -1196,10 +1219,10 @@ mod search_tests {
         .unwrap();
         let alpha = hits
             .iter()
-            .find(|h| h.anchor_id.as_deref() == Some("Alpha"))
-            .expect("Alpha section matches");
-        assert_eq!(alpha.line, 8, "line 8 holds the reification sentence");
-        assert_eq!(alpha.chunk_line, 7, "section starts at the heading");
+            .find(|h| h.note_id == "Alpha" && h.heading.contains("Reification"))
+            .expect("Reification section matches");
+        assert_eq!(alpha.line, 9, "line 9 holds the reification sentence");
+        assert_eq!(alpha.chunk_line, 8, "section starts at the heading");
         assert!(alpha.snippet.contains("reification"));
     }
 

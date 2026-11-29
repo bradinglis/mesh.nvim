@@ -44,6 +44,8 @@ pub struct NoteSource {
     pub note_type: String,
     pub tags: Vec<String>,
     pub authors: Vec<String>,
+    /// Titles of notes cited in frontmatter `references`, for the note chunk.
+    pub ref_titles: Vec<String>,
     pub anchors: Vec<AnchorSource>,
     /// Body lines as `(1-based line, text)`, sorted by line.
     pub lines: Vec<(usize, String)>,
@@ -91,6 +93,9 @@ pub fn build_chunks(notes: &[NoteSource]) -> Vec<ChunkJob> {
             note.tags.join(", "),
             note.authors.join(", ")
         );
+        if !note.ref_titles.is_empty() {
+            header.push_str(&format!("\nReferences: {}", note.ref_titles.join(", ")));
+        }
         if let Some(parent) = &note.parent_title {
             header.push_str(&format!("\nParent: {parent}"));
         }
@@ -112,6 +117,12 @@ pub fn build_chunks(notes: &[NoteSource]) -> Vec<ChunkJob> {
         let mut anchors = note.anchors.clone();
         anchors.sort_by_key(|anchor| anchor.line);
         for (index, anchor) in anchors.iter().enumerate() {
+            // A level-1 heading's anchor id equals the note id. The note-level
+            // chunk already carries the title and the opening of the body, so
+            // this section would duplicate it in search results.
+            if anchor.anchor_id == note.id {
+                continue;
+            }
             let end = anchors.get(index + 1).map_or(usize::MAX, |next| next.line);
             let section = note
                 .lines
@@ -246,6 +257,7 @@ mod tests {
             note_type: note_type.to_string(),
             tags: vec!["topic".to_string()],
             authors: vec!["Doe".to_string()],
+            ref_titles: Vec::new(),
             anchors: Vec::new(),
             lines: Vec::new(),
         }
@@ -298,7 +310,7 @@ mod tests {
 
     #[test]
     fn anchor_sections_cover_lines_until_the_next_heading() {
-        let mut note = source("alpha", "note");
+        let mut note = source("doc", "note");
         note.anchors = vec![
             AnchorSource {
                 anchor_id: "alpha".to_string(),
@@ -338,7 +350,7 @@ mod tests {
 
     #[test]
     fn parent_title_appears_in_note_and_section_chunks() {
-        let mut note = source("alpha", "note");
+        let mut note = source("doc", "note");
         note.parent_title = Some("Book".to_string());
         note.anchors.push(AnchorSource {
             anchor_id: "alpha".to_string(),
@@ -357,7 +369,31 @@ mod tests {
             .iter()
             .find(|job| job.key.scope == ChunkScope::Anchor)
             .unwrap();
-        assert!(anchor.text.starts_with("Book > Title alpha > Alpha"));
+        assert!(anchor.text.starts_with("Book > Title doc > Alpha"));
+    }
+
+    #[test]
+    fn level_one_heading_chunk_is_skipped() {
+        let mut note = source("alpha", "note");
+        note.anchors.push(AnchorSource {
+            anchor_id: "alpha".to_string(),
+            heading: "Alpha".to_string(),
+            line: 1,
+        });
+        note.lines = vec![(1, "# Alpha".to_string()), (2, "body".to_string())];
+        let jobs = build_chunks(&[note]);
+        assert_eq!(jobs.len(), 1, "only the note-level chunk should remain");
+        assert_eq!(jobs[0].key.scope, ChunkScope::Note);
+    }
+
+    #[test]
+    fn reference_titles_appear_in_note_chunk() {
+        let mut note = source("alpha", "note");
+        note.ref_titles = vec!["Rubin on Value".to_string(), "Bahr on Machinery".to_string()];
+        let jobs = build_chunks(&[note]);
+        assert!(jobs[0]
+            .text
+            .contains("References: Rubin on Value, Bahr on Machinery"));
     }
 
     #[test]
