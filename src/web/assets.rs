@@ -121,15 +121,25 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 function norm(s) { return String(s || '').toLowerCase(); }
 function arr(v) { return Array.isArray(v) ? v : (v ? [v] : []); }
 function noteById(id) { return (state.index||[]).find(n => n.id === id); }
+function sourceDisplayName(n, opts={}) {
+  if (!n) return '';
+  if (n.type !== 'source') return n.title || n.id;
+  const authors = arr(n.authors).filter(Boolean);
+  const parts = [];
+  for (const pid of arr(n.source_parents)) {
+    const p = noteById(pid);
+    if (p) parts.push(p.title || p.id);
+  }
+  const selfTitle = n.title || n.id;
+  if (!opts.omitSelf) parts.push(selfTitle);
+  const chain = parts.join(' › ');
+  if (!chain) return authors.length ? authors.join(', ') : selfTitle;
+  return authors.length ? `${authors.join(', ')}: ${chain}` : chain;
+}
 function noteLabel(id) {
   const n = noteById(id);
   if (!n) return id;
-  let label = n.title || n.id;
-  if (n.type === 'source') {
-    const as = arr(n.authors).filter(Boolean);
-    if (as.length) label += ' — ' + as.join(', ');
-  }
-  return label;
+  return sourceDisplayName(n) || n.title || n.id;
 }
 function noteLink(id, extraClass='') { const cls = extraClass ? ` class="${extraClass}"` : ''; return `<a${cls} href="/note/${encodeURIComponent(id)}">${esc(noteLabel(id))}</a>`; }
 
@@ -196,7 +206,8 @@ function renderSearch(q, semantic) {
 function noteItem(n) {
   const tags = arr(n.tags).slice(0,8).map(t => `<a class="pill" href="/tag/${encodeURIComponent(t)}">#${esc(t)}</a>`).join('');
   const authors = arr(n.authors).slice(0,4).map(a => `<span class="muted">${esc(a)}</span>`).join(', ');
-  return `<article class="panel list-item"><h3><a href="/note/${encodeURIComponent(n.id)}">${esc(n.title || n.id)}</a></h3>
+  const label = sourceDisplayName(n) || n.title || n.id;
+  return `<article class="panel list-item"><h3><a href="/note/${encodeURIComponent(n.id)}">${esc(label)}</a></h3>
     <div class="meta"><span class="pill type">${esc(n.type||'note')}</span>${authors?`<span>${authors}</span>`:''}<span>${esc(fmtDate(n.modified))}</span></div>
     <div class="pills" style="margin-top:8px">${tags}</div></article>`;
 }
@@ -265,6 +276,8 @@ async function renderNote(id) {
     const note = await fetch('/api/note/' + encodeURIComponent(id)).then(r => ok(r));
     const meta = note.meta || {};
     const fm = note.frontmatter || {};
+    const idxNote = noteById(meta.id || id);
+    const displayTitle = idxNote ? (sourceDisplayName(idxNote) || meta.title || id) : (meta.title || id);
     const tags = arr(meta.tags).map(t => `<a class="pill" href="/tag/${encodeURIComponent(t)}">#${esc(t)}</a>`).join('');
     const authorIds = arr(fm.author);
     const authorLinks = authorIds.map(a => noteLink(a, 'pill')).join('');
@@ -275,12 +288,13 @@ async function renderNote(id) {
     metaItems.push(metaItem('Modified', esc(fmtDate(meta.modified))));
     if (tags) metaItems.push(metaItem('Tags', tags));
     if (authorLinks) metaItems.push(metaItem('Authors', `<div class="pills">${authorLinks}</div>`));
-    const parents = fmRefLinks('source_parents');
-    if (parents) metaItems.push(metaItem('Source parents', parents));
+    const sp = arr(fm.source_parents);
+    const immediateParent = sp.length ? sp[sp.length - 1] : null;
+    if (immediateParent) metaItems.push(metaItem('Source parent', noteLink(immediateParent)));
     const refs = fmRefLinks('references');
     if (refs) metaItems.push(metaItem('References', refs));
     app.innerHTML = `
-      <div class="section-head"><div><h1 class="page-title">${esc(meta.title || id)}</h1></div><span class="pill type">${esc(meta.type||'note')}</span></div>
+      <div class="section-head"><div><h1 class="page-title">${esc(displayTitle)}</h1></div><span class="pill type">${esc(meta.type||'note')}</span></div>
       <section class="panel meta-grid">
         ${metaItems.join('')}
       </section>

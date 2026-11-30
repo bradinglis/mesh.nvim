@@ -673,7 +673,7 @@ impl Db {
                     any_value(notes.note_title) as title,
                     any_value(notes.note_type) as note_type,
                     list(distinct authors.to_anchor) as authors,
-                    list(distinct parents.to_anchor) as source_parents,
+                    (select list(to_anchor order by line, start_col) from (select distinct to_anchor, line, start_col from refs where kind = 'parent' and note_id = notes.note_id)) as source_parents,
                     list(distinct f_refs.to_anchor) as references,
                     list(distinct tags.tag) as tags
                 from notes
