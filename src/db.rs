@@ -649,10 +649,12 @@ impl Db {
     pub fn get_backlinks(&self, id: String) -> Result<DbValue> {
         self.run_and_return_list(
             &format!(
-                "select full_notes.*, refs.direction, refs.kind, refs.line, refs.start_col, refs.end_col
+                "select distinct full_notes.*, refs.direction, refs.kind, refs.line, refs.start_col, refs.end_col
                 from
                 (
-                select kind, line, start_col, end_col, note_id as ref, 'back' as direction from refs where refs.to_anchor = $1
+                select kind, line, start_col, end_col, note_id as ref, 'back' as direction from refs
+                where refs.to_anchor = $1
+                   or refs.to_anchor in (select anchor_id from anchors where note_id = $1)
                 union all
                 select kind, null as line, null as start_col, null as end_col, to_anchor as ref, 'forward' as direction from refs where refs.note_id = $1
                 ) as refs

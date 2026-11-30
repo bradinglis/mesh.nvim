@@ -24,7 +24,7 @@ Neovim plugin for a Markdown note vault: Rust `cdylib` (`mesh`) indexes notes in
 - CLI: `src/main.rs` calls `mesh::cli::run` (`src/cli/`). Hand-rolled arg parser (`args.rs`), table renderer (`render.rs`), and a minimal JSON/JSONL writer (`json.rs`). Read commands open the database through `Db::open_read_only`.
 - Lua entry: `lua/mesh-nvim/init.lua` (`setup(opts)`). `lua/mesh-nvim/binary.lua` loads `mesh` from `target/release`.
 - DB: one DuckDB file per vault at `stdpath("data")/mesh/<vault>.duckdb`; schema in `sql/clear.sql`; read queries in `sql/notes_details.sql`.
-- Notes: recursively scans the vault for `.md`, skipping `.git` and `templates`. Hashing uses `rapidhash`.
+- Notes: recursively scans the vault for `.md`, skipping `.git`, `templates`, and any path listed in the vault-root `.meshignore` (one relative path per line; `#` comments, trailing `/` for directories, `*`/`?`/`**` wildcards). Hashing uses `rapidhash`.
 - Vault config: `vaults` table plus a `default` key that may be a vault name (string) or a vault table. The shipped default (`vaults.default = "none"`) is a placeholder and must be overridden.
 - Skills: project-specific implementation guidance lives under `.opencode/skills/`, including `mesh-semantic-search` for the planned semantic search feature.
 - Planned work: semantic search is specified in `docs/semantic-search-plan.md` (v2); prerequisites and review findings for the existing code are in `docs/refactor-review.md`. Read both before touching the DB schema, threading, or pickers.

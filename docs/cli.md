@@ -19,6 +19,17 @@ The vault directory comes from `--vault` or `MESH_VAULT`; the database from
 `--db` or `MESH_DB`. When only the vault is given, the database defaults to
 `$XDG_DATA_HOME/mesh/<vault>.duckdb` (the same name Neovim derives).
 
+Indexing skips `.git/`, `templates/`, and paths listed in a `.meshignore` file
+at the vault root. Each line is a path relative to the vault root (`#` starts
+a comment); a trailing `/` ignores a directory and its contents, `*` and `?`
+match within a path segment, and `**` spans directories. For example:
+
+```
+AGENTS.md
+docs/
+notes/scratch/*.md
+```
+
 Read commands open the database **read-only**: a database that belongs to a
 different vault is reported instead of being cleared.
 
@@ -84,6 +95,10 @@ record (paths, scores, and the individual signal weights).
 | `--[no-]graph-seeds` | Use graph seeds for prompt search |
 | `--[no-]refine-line` | Refine hits to the best matching line |
 | `--semantic <f>` `--keyword <f>` `--graph <f>` | Override signal weights |
+
+A prompt containing `#tags` uses graph weight 0.2 by default (plain prompts use 0);
+an explicit `--graph` always wins. `backlinks` also reports links to any section
+of a note, not just to the note id itself.
 
 ## Exit codes
 
