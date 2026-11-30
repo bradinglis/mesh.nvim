@@ -1,0 +1,287 @@
+pub const INDEX_HTML: &str = r###"<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mesh Zettelkasten</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Mesh</a>
+    <div class="search-wrap">
+      <input id="search" type="search" placeholder="Search title, tag, author, id..." autocomplete="off" />
+      <div id="search-status" class="search-status"></div>
+    </div>
+    <nav class="nav">
+      <a href="/" data-nav>Notes</a>
+      <a href="/?view=tags" data-nav>Tags</a>
+      <a href="/?view=authors" data-nav>Authors</a>
+    </nav>
+  </header>
+  <main id="app" class="app">
+    <div class="loading">Loading...</div>
+  </main>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
+"###;
+
+pub const STYLE_CSS: &str = r###" :root {
+  --bg: #f5f1e8; --panel: #fffdf8; --ink: #1f1b16; --muted: #6c655c; --line: #d9d0c0;
+  --accent: #1f6a5b; --accent-soft: #e7f2ef; --warn: #8a4b2a; --shadow: 0 1px 2px rgba(0,0,0,.04);
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace; --sans: "Iowan Old Style", "Palatino", Georgia, serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--sans); color: var(--ink); background: linear-gradient(180deg, #efe8d8 0%, var(--bg) 180px); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar { position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; padding: 14px 20px; background: rgba(255,253,248,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.brand { font-size: 1.3rem; font-weight: 700; letter-spacing: .02em; color: var(--ink); }
+.nav { display: flex; gap: 14px; font-size: .95rem; }
+.search-wrap { position: relative; }
+#search { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: white; }
+#search:focus { outline: 2px solid #cfe3dd; border-color: var(--accent); }
+.search-status { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: .75rem; color: var(--muted); }
+.app { max-width: 1200px; margin: 0 auto; padding: 24px 20px 48px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.page-title { margin: 0 0 6px; font-size: 2rem; line-height: 1.15; }
+.muted { color: var(--muted); }
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; padding: 16px; margin: 16px 0 20px; }
+.meta-item .label { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 4px; }
+.meta-item .value { font-size: .95rem; word-break: break-word; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .82rem; border: 1px solid #d3e7e1; }
+.pill.type { background: #f3ece0; color: #6b4b1f; border-color: #e4d5bf; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; }
+.content { padding: 22px 24px; }
+.content h1, .content h2, .content h3, .content h4 { margin-top: 1.4em; line-height: 1.2; }
+.content h1:first-child, .content h2:first-child { margin-top: 0; }
+.content p, .content li, .content blockquote { line-height: 1.65; }
+.content pre { background: #f3eee2; padding: 12px; overflow: auto; border-radius: 8px; }
+.content code { font-family: var(--mono); font-size: .9em; }
+.content blockquote { margin-left: 0; padding-left: 14px; border-left: 3px solid var(--line); color: #473f35; }
+.content table { border-collapse: collapse; width: 100%; }
+.content th, .content td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.sidebar { padding: 16px; align-self: start; position: sticky; top: 84px; }
+.sidebar h3 { margin: 0 0 10px; font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.sidebar section + section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.link-list { list-style: none; padding: 0; margin: 0; }
+.link-list li { padding: 4px 0; font-size: .92rem; }
+.list { display: flex; flex-direction: column; gap: 10px; }
+.list-item { padding: 14px 16px; }
+.list-item h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.list-item .meta { font-size: .85rem; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+.section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 24px 0 12px; }
+.section-head h2 { margin: 0; font-size: 1.1rem; }
+.count { color: var(--muted); font-size: .9rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.card { padding: 14px 16px; }
+.card h3 { margin: 0 0 8px; font-size: 1rem; }
+.empty { padding: 24px; color: var(--muted); }
+.error { padding: 16px; color: #7a1f1f; background: #fff2f2; border: 1px solid #efcaca; border-radius: 10px; }
+.search-results { margin-bottom: 24px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .sidebar { position: static; } }
+@media (max-width: 700px) { .topbar { grid-template-columns: 1fr; } .nav { justify-content: flex-start; } }
+"###;
+
+pub const APP_JS: &str = r###"const state = { index: null, tags: null, authors: null, searchTimer: null };
+const $ = (s) => document.querySelector(s);
+const app = $('#app');
+const searchInput = $('#search');
+const searchStatus = $('#search-status');
+
+init();
+
+async function init() {
+  searchInput.addEventListener('input', onSearchInput);
+  searchInput.addEventListener('keydown', onSearchKey);
+  window.addEventListener('popstate', route);
+  await loadIndex();
+  route();
+}
+
+async function loadIndex() {
+  try {
+    const [index, tags, authors] = await Promise.all([
+      fetch('/api/index').then(r => ok(r)),
+      fetch('/api/tags').then(r => ok(r)),
+      fetch('/api/authors').then(r => ok(r)),
+    ]);
+    state.index = index || [];
+    state.tags = tags || [];
+    state.authors = authors || [];
+  } catch (e) {
+    app.innerHTML = `<div class="error">Failed to load index: ${esc(e.message)}</div>`;
+  }
+}
+
+async function ok(r) { if (!r.ok) throw new Error(await r.text()); return r.json(); }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function norm(s) { return String(s || '').toLowerCase(); }
+function arr(v) { return Array.isArray(v) ? v : (v ? [v] : []); }
+
+function onSearchInput() {
+  clearTimeout(state.searchTimer);
+  const q = searchInput.value.trim();
+  searchStatus.textContent = q ? 'filtering' : '';
+  state.searchTimer = setTimeout(() => { if (q) renderSearch(q, null); else route(); }, 120);
+}
+
+async function onSearchKey(e) {
+  if (e.key !== 'Enter') return;
+  const q = searchInput.value.trim();
+  if (!q) return;
+  e.preventDefault();
+  searchStatus.textContent = 'semantic...';
+  try {
+    const res = await fetch('/api/search?q=' + encodeURIComponent(q) + '&limit=30').then(r => ok(r));
+    renderSearch(q, res || []);
+  } catch (err) {
+    searchStatus.textContent = 'semantic unavailable';
+    renderSearch(q, []);
+  }
+}
+
+function fuzzyScore(q, text) {
+  q = norm(q); text = norm(text);
+  if (!q) return 0;
+  if (text.includes(q)) return 100 + (q.length / Math.max(text.length, 1)) * 20;
+  let qi = 0, score = 0, last = -2;
+  for (let i = 0; i < text.length && qi < q.length; i++) {
+    if (text[i] === q[qi]) { score += 10 - Math.min(i - last - 1, 5); last = i; qi++; }
+  }
+  return qi === q.length ? score : 0;
+}
+
+function searchIndex(q) {
+  const scored = [];
+  for (const n of (state.index || [])) {
+    const hay = [n.title, n.id, n.type, ...arr(n.tags), ...arr(n.authors)].join(' ');
+    const s = fuzzyScore(q, hay) + fuzzyScore(q, n.title) * 2 + fuzzyScore(q, arr(n.tags).join(' '));
+    if (s > 0) scored.push({ ...n, _score: s });
+  }
+  scored.sort((a,b) => b._score - a._score || String(b.modified||'').localeCompare(String(a.modified||'')));
+  return scored.slice(0, 80);
+}
+
+function renderSearch(q, semantic) {
+  const local = searchIndex(q);
+  searchStatus.textContent = semantic ? 'semantic' : `${local.length} local`;
+  let html = `<div class="search-results"><div class="section-head"><h2>Search</h2><div class="count">${esc(q)}</div></div>`;
+  html += `<div class="section-head"><h2>Title/tag matches</h2><div class="count">${local.length}</div></div>`;
+  html += local.length ? `<div class="list">${local.map(noteItem).join('')}</div>` : `<div class="empty panel">No local matches.</div>`;
+  if (semantic) {
+    html += `<div class="section-head"><h2>Semantic matches</h2><div class="count">${semantic.length}</div></div>`;
+    html += semantic.length ? `<div class="list">${semantic.map(semanticItem).join('')}</div>` : `<div class="empty panel">No semantic matches. Embeddings may not be available.</div>`;
+  } else {
+    html += `<div class="muted" style="margin-top:12px">Press Enter for semantic search.</div>`;
+  }
+  html += `</div>`;
+  app.innerHTML = html;
+}
+
+function noteItem(n) {
+  const tags = arr(n.tags).slice(0,8).map(t => `<a class="pill" href="/tag/${encodeURIComponent(t)}">#${esc(t)}</a>`).join('');
+  const authors = arr(n.authors).slice(0,4).map(a => `<span class="muted">${esc(a)}</span>`).join(', ');
+  return `<article class="panel list-item"><h3><a href="/note/${encodeURIComponent(n.id)}">${esc(n.title || n.id)}</a></h3>
+    <div class="meta"><span class="pill type">${esc(n.type||'note')}</span><span>${esc(n.id)}</span>${authors?`<span>${authors}</span>`:''}<span>${esc(fmtDate(n.modified))}</span></div>
+    <div class="pills" style="margin-top:8px">${tags}</div></article>`;
+}
+
+function semanticItem(h) {
+  const heading = h.heading ? ` <span class="muted">/ ${esc(h.heading)}</span>` : '';
+  return `<article class="panel list-item"><h3><a href="/note/${encodeURIComponent(h.note_id)}">${esc(h.title || h.note_id)}</a>${heading}</h3>
+    <div class="meta"><span class="pill type">score ${Number(h.score||0).toFixed(3)}</span><span>${esc(h.note_id)}</span>${h.line?`<span>line ${esc(h.line)}</span>`:''}</div>
+    ${h.snippet?`<div class="muted" style="margin-top:8px">${esc(h.snippet)}</div>`:''}</article>`;
+}
+
+function fmtDate(s) { if (!s) return ''; return String(s).replace('T', ' ').replace(/\.\d+$/, '').replace(/Z$/, ''); }
+
+async function route() {
+  if (!state.index) return;
+  searchStatus.textContent = searchInput.value.trim() ? searchStatus.textContent : '';
+  const path = location.pathname;
+  const params = new URLSearchParams(location.search);
+  if (path.startsWith('/note/')) return renderNote(decodeURIComponent(path.slice('/note/'.length)));
+  if (path.startsWith('/tag/')) return renderTag(decodeURIComponent(path.slice('/tag/'.length)));
+  if (path.startsWith('/author/')) return renderAuthor(decodeURIComponent(path.slice('/author/'.length)));
+  const view = params.get('view');
+  if (view === 'tags') return renderTags();
+  if (view === 'authors') return renderAuthors();
+  if (searchInput.value.trim()) return renderSearch(searchInput.value.trim(), null);
+  return renderHome();
+}
+
+function renderHome() {
+  const notes = [...state.index].sort((a,b)=>String(b.modified||'').localeCompare(String(a.modified||'')));
+  app.innerHTML = `<div class="section-head"><h1 class="page-title">Notes</h1><div class="count">${notes.length} notes</div></div>
+    <div class="list">${notes.map(noteItem).join('')}</div>`;
+}
+
+function renderTags() {
+  const tags = [...state.tags].sort((a,b)=>(b.count||0)-(a.count||0)||String(a.tag).localeCompare(String(b.tag)));
+  app.innerHTML = `<div class="section-head"><h1 class="page-title">Tags</h1><div class="count">${tags.length} tags</div></div>
+    <div class="grid">${tags.map(t=>`<article class="panel card"><h3><a href="/tag/${encodeURIComponent(t.tag)}">#${esc(t.tag)}</a></h3><div class="muted">${t.count||0} notes</div></article>`).join('')}</div>`;
+}
+
+function renderAuthors() {
+  const authors = [...state.authors].sort((a,b)=>String(a.title||a.id).localeCompare(String(b.title||b.id)));
+  app.innerHTML = `<div class="section-head"><h1 class="page-title">Authors</h1><div class="count">${authors.length} authors</div></div>
+    <div class="list">${authors.map(noteItem).join('')}</div>`;
+}
+
+function renderTag(tag) {
+  const t = (state.tags || []).find(x => x.tag === tag);
+  const notes = (t?.notes || []).map(n => state.index.find(i => i.id === n.id) || {id:n.id, title:n.id, type:'note', tags:[], authors:[]});
+  app.innerHTML = `<div class="section-head"><h1 class="page-title">#${esc(tag)}</h1><div class="count">${notes.length} notes</div></div>
+    <div class="list">${notes.length ? notes.map(noteItem).join('') : `<div class="empty panel">No notes found.</div>`}</div>`;
+}
+
+function renderAuthor(id) {
+  const notes = (state.index || []).filter(n => arr(n.authors).some(a => a === authorTitle(id) || a === id) || n.id === id);
+  const author = state.index.find(n => n.id === id);
+  app.innerHTML = `<div class="section-head"><h1 class="page-title">${esc(author?.title || id)}</h1><div class="count">${notes.length} notes</div></div>
+    <div class="list">${notes.map(noteItem).join('') || `<div class="empty panel">No notes found.</div>`}</div>`;
+}
+function authorTitle(id) { return state.index.find(n=>n.id===id)?.title; }
+
+async function renderNote(id) {
+  app.innerHTML = `<div class="loading">Loading note...</div>`;
+  try {
+    const note = await fetch('/api/note/' + encodeURIComponent(id)).then(r => ok(r));
+    const meta = note.meta || {};
+    const fm = note.frontmatter || {};
+    const tags = arr(meta.tags).map(t => `<a class="pill" href="/tag/${encodeURIComponent(t)}">#${esc(t)}</a>`).join('');
+    const authors = arr(meta.authors).map(a => `<span class="pill">${esc(a)}</span>`).join('');
+    const fmLinks = (k) => arr(fm[k]).map(v => `<a href="/note/${encodeURIComponent(v)}">${esc(v)}</a>`).join(', ') || '<span class="muted">-</span>';
+    app.innerHTML = `
+      <div class="section-head"><div><h1 class="page-title">${esc(meta.title || id)}</h1><div class="muted">${esc(meta.id || id)}</div></div><span class="pill type">${esc(meta.type||'note')}</span></div>
+      <section class="panel meta-grid">
+        ${metaItem('ID', `<code>${esc(meta.id||id)}</code>`)}
+        ${metaItem('Type', esc(meta.type||'-'))}
+        ${metaItem('Modified', esc(fmtDate(meta.modified)))}
+        ${metaItem('Path', `<code>${esc(meta.path||'-')}</code>`)}
+        ${metaItem('Aliases', esc(fm.aliases || '-'))}
+        ${metaItem('Tags', tags || '<span class="muted">-</span>')}
+        ${metaItem('Authors', authors || '<span class="muted">-</span>')}
+        ${metaItem('Source parents', fmLinks('source_parents'))}
+        ${metaItem('References', fmLinks('references'))}
+      </section>
+      <div class="layout">
+        <article class="panel content">${note.body_html || '<p class="muted">No content.</p>'}</article>
+        <aside class="panel sidebar">
+          ${linkSection('Anchors', arr(note.anchors).map(a => `<li><a href="#${encodeURIComponent(slug(a.title||a.id||''))}">${esc(a.title||a.id)}</a></li>`))}
+          ${linkSection('Backlinks', arr(note.backlinks).filter(b=>b.direction==='back').map(b => `<li><a href="/note/${encodeURIComponent(b.id)}">${esc(b.title||b.id)}</a> <span class="muted">${esc(b.kind||'')}</span></li>`))}
+          ${linkSection('Outlinks', arr(note.backlinks).filter(b=>b.direction==='forward').map(b => `<li><a href="/note/${encodeURIComponent(b.id)}">${esc(b.title||b.id)}</a> <span class="muted">${esc(b.kind||'')}</span></li>`))}
+        </aside>
+      </div>`;
+  } catch (e) {
+    app.innerHTML = `<div class="error">Failed to load note: ${esc(e.message)}</div>`;
+  }
+}
+
+function metaItem(label, value) { return `<div class="meta-item"><span class="label">${esc(label)}</span><div class="value">${value}</div></div>`; }
+function linkSection(title, items) { return `<section><h3>${esc(title)}</h3>${items.length?`<ul class="link-list">${items.join('')}</ul>`:`<div class="muted">None</div>`}</section>`; }
+function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); }
+"###;

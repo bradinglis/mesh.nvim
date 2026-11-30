@@ -45,6 +45,7 @@ mesh search  "how does commodity fetishism work" --vault ~/zettel
 | --- | --- |
 | `update` | Scan the vault and update the index (read-write) |
 | `embed [--warm]` | Refresh embeddings; `--warm` only loads the model |
+| `serve` | Serve the zettelkasten web frontend (read-only) |
 | `notes` | List notes |
 | `thin-notes` | List notes without tags or authors |
 | `lines` | List note body lines |
@@ -78,6 +79,7 @@ mesh search "gift exchange" --pretty --limit 5
 - `--all` prints every row.
 - `--pretty` indents JSON.
 - `--quiet` suppresses status messages from `update`/`embed`.
+- `--bind <addr>` and `--port <n>` control `serve` (default `127.0.0.1:7788`).
 - Lists in JSON drop `null` entries, matching the Lua module.
 
 Table columns are a curated subset per command; use `--format json` for the full
@@ -99,6 +101,18 @@ record (paths, scores, and the individual signal weights).
 A prompt containing `#tags` uses graph weight 0.2 by default (plain prompts use 0);
 an explicit `--graph` always wins. `backlinks` also reports links to any section
 of a note, not just to the note id itself.
+
+## Serve
+
+`mesh serve` starts a local read-only web frontend over the vault index. It serves
+an index with note/tag/author views, client-side fuzzy search, and semantic
+search on Enter via `/api/search?q=...`. Note pages render markdown with
+wikilinks resolved to note routes and show frontmatter/metadata, anchors,
+backlinks, and outlinks.
+
+```sh
+mesh serve --vault ~/zettel --db ~/.local/share/mesh/zettel.duckdb --bind 127.0.0.1:7788
+```
 
 ## Exit codes
 

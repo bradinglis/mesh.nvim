@@ -25,6 +25,11 @@ thiserror = "2.0.18"
 fastembed = { version = "=7.7.0", default-features = false, features = ["onnx", "hf-hub-rustls-tls"], optional = true }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "std", "tls-rustls", "ndarray"], optional = true }
 
+# Web frontend (`mesh serve`). Kept small: tiny_http is synchronous and
+# pulldown-cmark renders markdown; JSON is hand-written like the CLI.
+tiny_http = "0.12"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html", "simd"] }
+
 [features]
 default = ["semantic"]
 semantic = ["dep:fastembed", "dep:ort"]

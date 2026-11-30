@@ -22,6 +22,8 @@ pub struct GlobalOpts {
     pub quiet: bool,
     pub color: bool,
     pub warm: bool,
+    pub bind: Option<String>,
+    pub port: Option<u16>,
 }
 
 impl Default for GlobalOpts {
@@ -36,6 +38,8 @@ impl Default for GlobalOpts {
             quiet: false,
             color: true,
             warm: false,
+            bind: None,
+            port: None,
         }
     }
 }
@@ -60,6 +64,7 @@ pub enum Command {
     Version,
     Update,
     Embed { warm: bool },
+    Serve,
     Notes,
     ThinNotes,
     Lines,
@@ -112,6 +117,8 @@ pub fn parse(argv: Vec<String>) -> Result<Invocation, String> {
                 "quiet" => globals.quiet = true,
                 "no-color" => globals.color = false,
                 "warm" => globals.warm = true,
+                "bind" => globals.bind = Some(value(&mut i)?),
+                "port" => globals.port = Some(parse_u16(&value(&mut i)?, "--port")?),
                 "context" => search.context = Some(value(&mut i)?),
                 "group" => search.group = Some(value(&mut i)?),
                 "graph-seeds" => search.graph_seeds = Some(true),
@@ -185,6 +192,7 @@ fn build_command(
         "version" => Ok(Command::Version),
         "update" => Ok(Command::Update),
         "embed" => Ok(Command::Embed { warm: globals.warm }),
+        "serve" => Ok(Command::Serve),
         "notes" => Ok(Command::Notes),
         "thin-notes" => Ok(Command::ThinNotes),
         "lines" => Ok(Command::Lines),
@@ -256,6 +264,12 @@ fn parse_f32(value: &str, name: &str) -> Result<f32, String> {
         .map_err(|_| format!("{name} expects a number, got '{value}'"))
 }
 
+fn parse_u16(value: &str, name: &str) -> Result<u16, String> {
+    value
+        .parse()
+        .map_err(|_| format!("{name} expects a port number, got '{value}'"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,5 +335,13 @@ mod tests {
     fn rejects_unknown_options() {
         assert!(parse(args(&["--nope"])).is_err());
         assert!(parse(args(&["notes", "--limit", "x"])).is_err());
+    }
+
+    #[test]
+    fn parses_serve_options() {
+        let inv = parse(args(&["serve", "--bind", "0.0.0.0:9000", "--port", "7777"])).unwrap();
+        assert_eq!(inv.globals.bind.as_deref(), Some("0.0.0.0:9000"));
+        assert_eq!(inv.globals.port, Some(7777));
+        assert!(matches!(inv.command, Command::Serve));
     }
 }
