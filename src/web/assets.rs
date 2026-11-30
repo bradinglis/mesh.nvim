@@ -65,6 +65,11 @@ a:hover { text-decoration-color: var(--blue); }
 .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; padding: 16px; margin: 16px 0 20px; }
 .meta-item .label { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--grey1); margin-bottom: 4px; }
 .meta-item .value { font-size: .95rem; word-break: break-word; }
+.bib-block { padding: 16px; margin: 0 0 20px; }
+.bib-raw { margin-top: 10px; }
+.bib-raw summary { cursor: pointer; color: var(--grey1); font-size: .85rem; }
+.bib-raw pre { margin: 8px 0 0; background: var(--bg1); padding: 12px; overflow: auto; border-radius: 8px; border: 1px solid var(--bg4); }
+.bib-raw code { font-family: var(--mono); font-size: .85em; color: var(--fg); }
 .pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--bg-blue); color: var(--aqua); font-size: .82rem; border: 1px solid #cfe5d6; text-decoration: none; font-style: italic; }
 .pill.type { background: var(--bg-yellow); color: var(--yellow); border-color: #efe0b0; font-style: normal; }
@@ -93,6 +98,8 @@ a:hover { text-decoration-color: var(--blue); }
 .sidebar section + section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .link-list { list-style: none; padding: 0; margin: 0; }
 .link-list li { padding: 4px 0; font-size: .92rem; }
+.link-group + .link-group { margin-top: 10px; }
+.link-group-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--grey1); margin-bottom: 2px; }
 .list { display: flex; flex-direction: column; gap: 10px; }
 .list-item { padding: 14px 16px; }
 .list-item h3 { margin: 0 0 4px; font-size: 1.05rem; }
@@ -204,6 +211,14 @@ function noteLabel(id) {
   return sourceDisplayName(n) || n.title || n.id;
 }
 function noteLink(id, extraClass='') { const cls = extraClass ? ` class="${extraClass}"` : ''; return `<a${cls} href="/note/${encodeURIComponent(id)}">${esc(noteLabel(id))}</a>`; }
+function kindLabel(kind) {
+  const k = String(kind || '').toLowerCase();
+  if (k === 'intext_link') return 'In-text link';
+  if (k === 'frontmatter_reference') return 'Frontmatter reference';
+  if (k === 'author') return 'Author';
+  if (k === 'parent') return 'Source parent';
+  return k ? k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Link';
+}
 
 function hideSuggest() { suggest.classList.add('hidden'); suggest.innerHTML = ''; }
 function showSuggest(items, q) {
@@ -366,17 +381,24 @@ async function renderNote(id) {
     else if (immed.length > 1) metaItems.push(metaItem('Source parents', immed.map(p => noteLink(p)).join(', ')));
     const refs = fmRefLinks('references');
     if (refs) metaItems.push(metaItem('References', refs));
+    const bib = note.bibliography;
+    const bibHtml = bib && bib.formatted ? `
+      <section class="panel bib-block">
+        <div class="meta-item"><span class="label">Bibliography</span><div class="value">${esc(bib.formatted).replace(/&lt;i&gt;/g,'<i>').replace(/&lt;\/i&gt;/g,'</i>')}</div></div>
+        <details class="bib-raw"><summary>BibTeX</summary><pre><code>${esc(bib.raw || '')}</code></pre></details>
+      </section>` : '';
     app.innerHTML = `
       <div class="section-head"><div><h1 class="page-title">${esc(displayTitle)}</h1></div><span class="pill type">${esc(meta.type||'note')}</span></div>
       <section class="panel meta-grid">
         ${metaItems.join('')}
       </section>
+      ${bibHtml}
       <div class="layout">
         <article class="panel content">${note.body_html || '<p class="muted">No content.</p>'}</article>
         <aside class="panel sidebar">
           ${linkSection('Anchors', arr(note.anchors).map(a => `<li><a href="#${encodeURIComponent(slug(a.title||a.id||''))}">${esc(a.title||a.id)}</a></li>`))}
-          ${linkSection('Backlinks', arr(note.backlinks).filter(b=>b.direction==='back').map(b => `<li><a href="/note/${encodeURIComponent(b.id)}">${esc(noteLabel(b.id) || b.title || b.id)}</a> <span class="muted">${esc(b.kind||'')}</span></li>`))}
-          ${linkSection('Outlinks', arr(note.backlinks).filter(b=>b.direction==='forward').map(b => `<li><a href="/note/${encodeURIComponent(b.id)}">${esc(noteLabel(b.id) || b.title || b.id)}</a> <span class="muted">${esc(b.kind||'')}</span></li>`))}
+          ${groupedLinkSection('Backlinks', arr(note.backlinks).filter(b=>b.direction==='back'))}
+          ${groupedLinkSection('Outlinks', arr(note.backlinks).filter(b=>b.direction==='forward'))}
         </aside>
       </div>`;
   } catch (e) {
@@ -386,5 +408,19 @@ async function renderNote(id) {
 
 function metaItem(label, value) { return `<div class="meta-item"><span class="label">${esc(label)}</span><div class="value">${value}</div></div>`; }
 function linkSection(title, items) { return `<section><h3>${esc(title)}</h3>${items.length?`<ul class="link-list">${items.join('')}</ul>`:`<div class="muted">None</div>`}</section>`; }
+function groupedLinkSection(title, items) {
+  if (!items.length) return linkSection(title, []);
+  const groups = new Map();
+  for (const b of items) {
+    const k = kindLabel(b.kind);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(b);
+  }
+  const html = [...groups.entries()].map(([k, bs]) => {
+    const lis = bs.map(b => `<li><a href="/note/${encodeURIComponent(b.id)}">${esc(noteLabel(b.id) || b.title || b.id)}</a></li>`).join('');
+    return `<div class="link-group"><div class="link-group-label">${esc(k)}</div><ul class="link-list">${lis}</ul></div>`;
+  }).join('');
+  return `<section><h3>${esc(title)}</h3>${html}</section>`;
+}
 function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); }
 "###;

@@ -5,7 +5,7 @@ use pulldown_cmark::{Event, Options, Parser, html};
 use crate::db::{Db, DbValue};
 use crate::{Result, MyError};
 
-pub fn note_detail(db: &Db, id: &str) -> Result<DbValue> {
+pub fn note_detail(db: &Db, id: &str, vault_path: Option<&std::path::Path>) -> Result<DbValue> {
     let meta = single_row(
         db,
         &format!(
@@ -36,6 +36,7 @@ pub fn note_detail(db: &Db, id: &str) -> Result<DbValue> {
 
     let body_md = note_markdown(db, id)?;
     let body_html = render_markdown(&body_md, id);
+    let bibliography = find_bibliography(vault_path, id);
 
     Ok(DbValue::Table(vec![
         ("meta".to_string(), meta),
@@ -45,6 +46,7 @@ pub fn note_detail(db: &Db, id: &str) -> Result<DbValue> {
         ("outlinks".to_string(), outlinks),
         ("body_markdown".to_string(), DbValue::String(body_md)),
         ("body_html".to_string(), DbValue::String(body_html)),
+        ("bibliography".to_string(), bibliography),
     ]))
 }
 
@@ -273,4 +275,115 @@ fn percent_encode(s: &str) -> String {
         }
     }
     out
+}
+
+fn find_bibliography(vault_path: Option<&std::path::Path>, id: &str) -> DbValue {
+    let Some(vault) = vault_path else { return DbValue::None; };
+    let bib_path = vault.join("sources.bib");
+    let Ok(text) = std::fs::read_to_string(&bib_path) else { return DbValue::None; };
+    let Some((entry_type, raw)) = extract_bib_entry(&text, id) else { return DbValue::None; };
+    let fields = parse_bib_fields(&raw);
+    let formatted = format_bib_entry(&entry_type, &fields);
+    let mut table = vec![
+        ("key".to_string(), DbValue::String(id.to_string())),
+        ("entry_type".to_string(), DbValue::String(entry_type)),
+        ("raw".to_string(), DbValue::String(raw)),
+        ("formatted".to_string(), DbValue::String(formatted)),
+    ];
+    for (k, v) in fields {
+        table.push((format!("field_{k}"), DbValue::String(v)));
+    }
+    DbValue::Table(table)
+}
+
+fn extract_bib_entry(text: &str, key: &str) -> Option<(String, String)> {
+    let key_lower = key.to_lowercase();
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'@' {
+            let at = i;
+            i += 1;
+            while i < bytes.len() && bytes[i].is_ascii_alphabetic() { i += 1; }
+            let entry_type = text[at + 1..i].trim().to_lowercase();
+            while i < bytes.len() && bytes[i].is_ascii_whitespace() { i += 1; }
+            if i < bytes.len() && (bytes[i] == b'{' || bytes[i] == b'(') {
+                let open = bytes[i];
+                let close = if open == b'{' { b'}' } else { b')' };
+                i += 1;
+                while i < bytes.len() && bytes[i].is_ascii_whitespace() { i += 1; }
+                let key_start = i;
+                while i < bytes.len() && bytes[i] != b',' && bytes[i] != close && !bytes[i].is_ascii_whitespace() { i += 1; }
+                let found_key = text[key_start..i].trim().to_lowercase();
+                // advance to end of this entry by brace balancing
+                let mut depth = 1i32;
+                let mut j = i;
+                let mut end = j;
+                let mut in_quote = false;
+                while j < bytes.len() {
+                    let ch = bytes[j] as char;
+                    if ch == '"' { in_quote = !in_quote; }
+                    if !in_quote {
+                        if bytes[j] == open { depth += 1; }
+                        if bytes[j] == close { depth -= 1; if depth == 0 { end = j + 1; break; } }
+                    }
+                    j += 1;
+                    end = j;
+                }
+                if found_key == key_lower {
+                    return Some((entry_type, text[at..end].to_string()));
+                }
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn parse_bib_fields(raw: &str) -> Vec<(String, String)> {
+    let mut fields = Vec::new();
+    // crude: split by lines, look for key = {value} or key = "value" or key = number
+    for line in raw.lines() {
+        let line = line.trim();
+        if line.starts_with('@') || line == "}" { continue; }
+        let Some((k, v)) = line.split_once('=') else { continue; };
+        let k = k.trim().trim_matches(',').to_lowercase();
+        if k.is_empty() { continue; }
+        let mut v = v.trim().trim_end_matches(',').trim().to_string();
+        if (v.starts_with('{') && v.ends_with('}')) || (v.starts_with('"') && v.ends_with('"')) {
+            v = v[1..v.len()-1].to_string();
+        }
+        v = v.replace('{', "").replace('}', "");
+        if !v.is_empty() {
+            fields.push((k, v));
+        }
+    }
+    fields
+}
+
+fn format_bib_entry(entry_type: &str, fields: &[(String, String)]) -> String {
+    let get = |name: &str| fields.iter().find(|(k,_)| k == name).map(|(_,v)| v.as_str()).unwrap_or("");
+    let author = get("author");
+    let editor = get("editor");
+    let title = get("title");
+    let year = if !get("year").is_empty() { get("year") } else { get("date") };
+    let publisher = get("publisher");
+    let journal = get("journal");
+    let booktitle = get("booktitle");
+    let url = get("url");
+    let doi = get("doi");
+    let mut parts: Vec<String> = Vec::new();
+    let who = if !author.is_empty() { author } else { editor };
+    if !who.is_empty() { parts.push(who.to_string()); }
+    if !year.is_empty() { parts.push(format!("({year})")); }
+    if !title.is_empty() { parts.push(format!("\"{title}\"")); }
+    if !journal.is_empty() { parts.push(format!("<i>{journal}</i>")); }
+    if !booktitle.is_empty() { parts.push(format!("In <i>{booktitle}</i>")); }
+    if !publisher.is_empty() { parts.push(publisher.to_string()); }
+    if !doi.is_empty() { parts.push(format!("doi:{doi}")); }
+    else if !url.is_empty() { parts.push(url.to_string()); }
+    if parts.is_empty() { return format!("[{entry_type}]"); }
+    parts.join(". ").replace("..", ".")
 }
