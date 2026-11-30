@@ -12,6 +12,7 @@ pub const INDEX_HTML: &str = r###"<!doctype html>
     <div class="search-wrap">
       <input id="search" type="search" placeholder="Search title, tag, author, id..." autocomplete="off" />
       <div id="search-status" class="search-status"></div>
+      <div id="search-suggest" class="search-suggest hidden"></div>
     </div>
     <nav class="nav">
       <a href="/" data-nav>Notes</a>
@@ -49,6 +50,14 @@ a:hover { text-decoration-color: var(--blue); }
 #search { width: 100%; padding: 10px 12px; border: 1px solid var(--bg5); border-radius: 8px; font: inherit; background: var(--panel); color: var(--fg); }
 #search:focus { outline: 2px solid var(--bg-blue); border-color: var(--blue); }
 .search-status { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: .75rem; color: var(--muted); }
+.search-suggest { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(92,106,114,.12); max-height: 360px; overflow-y: auto; z-index: 20; }
+.search-suggest.hidden { display: none; }
+.suggest-item { display: block; padding: 10px 12px; border-bottom: 1px solid var(--bg3); text-decoration: none; color: var(--fg); }
+.suggest-item:last-child { border-bottom: none; }
+.suggest-item:hover, .suggest-item.active { background: var(--bg1); }
+.suggest-title { font-size: .95rem; }
+.suggest-meta { font-size: .78rem; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.suggest-empty { padding: 10px 12px; color: var(--muted); font-size: .9rem; }
 .app { max-width: 1200px; margin: 0 auto; padding: 24px 20px 48px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 .page-title { margin: 0 0 6px; font-size: 2rem; line-height: 1.15; color: var(--fg); }
@@ -106,6 +115,7 @@ const $ = (s) => document.querySelector(s);
 const app = $('#app');
 const searchInput = $('#search');
 const searchStatus = $('#search-status');
+const suggest = $('#search-suggest');
 
 init();
 
@@ -113,6 +123,8 @@ async function init() {
   searchInput.addEventListener('input', onSearchInput);
   searchInput.addEventListener('keydown', onSearchKey);
   window.addEventListener('popstate', route);
+  document.addEventListener('click', (e) => { if (!e.target.closest('.search-wrap')) hideSuggest(); });
+  searchInput.addEventListener('focus', () => { if (searchInput.value.trim()) onSearchInput(); });
   await loadIndex();
   route();
 }
@@ -193,26 +205,38 @@ function noteLabel(id) {
 }
 function noteLink(id, extraClass='') { const cls = extraClass ? ` class="${extraClass}"` : ''; return `<a${cls} href="/note/${encodeURIComponent(id)}">${esc(noteLabel(id))}</a>`; }
 
+function hideSuggest() { suggest.classList.add('hidden'); suggest.innerHTML = ''; }
+function showSuggest(items, q) {
+  if (!q) return hideSuggest();
+  if (!items.length) {
+    suggest.innerHTML = `<div class="suggest-empty">No title/tag matches</div>`;
+  } else {
+    suggest.innerHTML = items.slice(0, 12).map(n => {
+      const label = sourceDisplayName(n) || n.title || n.id;
+      const tags = arr(n.tags).slice(0,4).map(t => `#${esc(t)}`).join(' ');
+      const authors = arr(n.authors).slice(0,2).map(a => esc(a)).join(', ');
+      return `<a class="suggest-item" href="/note/${encodeURIComponent(n.id)}"><div class="suggest-title">${esc(label)}</div><div class="suggest-meta"><span class="pill type">${esc(n.type||'note')}</span>${authors?`<span>${authors}</span>`:''}${tags?`<span>${tags}</span>`:''}</div></a>`;
+    }).join('') + `<div class="suggest-empty">Press Enter for semantic search</div>`;
+  }
+  suggest.classList.remove('hidden');
+}
+
 function onSearchInput() {
   clearTimeout(state.searchTimer);
   const q = searchInput.value.trim();
   searchStatus.textContent = q ? 'filtering' : '';
-  state.searchTimer = setTimeout(() => { if (q) renderSearch(q, null); else route(); }, 120);
+  if (!q) { hideSuggest(); route(); return; }
+  state.searchTimer = setTimeout(() => { showSuggest(searchIndex(q), q); }, 80);
 }
 
 async function onSearchKey(e) {
+  if (e.key === 'Escape') { hideSuggest(); searchInput.blur(); return; }
   if (e.key !== 'Enter') return;
   const q = searchInput.value.trim();
   if (!q) return;
   e.preventDefault();
-  searchStatus.textContent = 'semantic...';
-  try {
-    const res = await fetch('/api/search?q=' + encodeURIComponent(q) + '&limit=30').then(r => ok(r));
-    renderSearch(q, res || []);
-  } catch (err) {
-    searchStatus.textContent = 'semantic unavailable';
-    renderSearch(q, []);
-  }
+  hideSuggest();
+  await renderSemanticPage(q);
 }
 
 function fuzzyScore(q, text) {
@@ -237,20 +261,19 @@ function searchIndex(q) {
   return scored.slice(0, 80);
 }
 
-function renderSearch(q, semantic) {
-  const local = searchIndex(q);
-  searchStatus.textContent = semantic ? 'semantic' : `${local.length} local`;
-  let html = `<div class="search-results"><div class="section-head"><h2>Search</h2><div class="count">${esc(q)}</div></div>`;
-  html += `<div class="section-head"><h2>Title/tag matches</h2><div class="count">${local.length}</div></div>`;
-  html += local.length ? `<div class="list">${local.map(noteItem).join('')}</div>` : `<div class="empty panel">No local matches.</div>`;
-  if (semantic) {
-    html += `<div class="section-head"><h2>Semantic matches</h2><div class="count">${semantic.length}</div></div>`;
-    html += semantic.length ? `<div class="list">${semantic.map(semanticItem).join('')}</div>` : `<div class="empty panel">No semantic matches. Embeddings may not be available.</div>`;
-  } else {
-    html += `<div class="muted" style="margin-top:12px">Press Enter for semantic search.</div>`;
+async function renderSemanticPage(q) {
+  searchStatus.textContent = 'semantic...';
+  app.innerHTML = `<div class="loading">Searching semantically...</div>`;
+  try {
+    const res = await fetch('/api/search?q=' + encodeURIComponent(q) + '&limit=30').then(r => ok(r));
+    const items = res || [];
+    searchStatus.textContent = 'semantic';
+    app.innerHTML = `<div class="search-results"><div class="section-head"><h1 class="page-title">Semantic search</h1><div class="count">${esc(q)}</div></div>
+      <div class="list">${items.length ? items.map(semanticItem).join('') : `<div class="empty panel">No semantic matches. Embeddings may not be available.</div>`}</div></div>`;
+  } catch (err) {
+    searchStatus.textContent = 'semantic unavailable';
+    app.innerHTML = `<div class="error">Semantic search failed: ${esc(err.message)}</div>`;
   }
-  html += `</div>`;
-  app.innerHTML = html;
 }
 
 function noteItem(n) {
@@ -274,6 +297,7 @@ function fmtDate(s) { if (!s) return ''; return String(s).replace('T', ' ').repl
 
 async function route() {
   if (!state.index) return;
+  hideSuggest();
   searchStatus.textContent = searchInput.value.trim() ? searchStatus.textContent : '';
   const path = location.pathname;
   const params = new URLSearchParams(location.search);
@@ -283,7 +307,6 @@ async function route() {
   const view = params.get('view');
   if (view === 'tags') return renderTags();
   if (view === 'authors') return renderAuthors();
-  if (searchInput.value.trim()) return renderSearch(searchInput.value.trim(), null);
   return renderHome();
 }
 
