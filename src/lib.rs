@@ -407,6 +407,14 @@ fn mesh(lua: &Lua) -> LuaResult<LuaTable> {
                 highlights.push(highlight(lua, "ObsidianTag", tag.loc.get_loc())?);
             }
 
+            for hl in &parsed.highlights {
+                let group = match hl.kind {
+                    note::HighlightKind::Highlight => "RenderMarkdownInlineHighlight",
+                    note::HighlightKind::AgentAddition => "MeshAgentAddition",
+                };
+                highlights.push(highlight(lua, group, hl.loc.get_loc())?);
+            }
+
             Ok(ReturnValue(vec![(
                 "highlight".to_string(),
                 highlights.into_lua(lua)?,
@@ -464,6 +472,13 @@ fn mesh(lua: &Lua) -> LuaResult<LuaTable> {
         "get_tag_notes",
         lua.create_function(|lua, (notes_dir, db_file, tag): (String, String, String)| {
             lua_db(lua, &db_file, &notes_dir, |db| api::tag_notes(&db, &tag))
+        })?,
+    )?;
+
+    exports.set(
+        "get_agent_additions",
+        lua.create_function(|lua, (notes_dir, db_file): (String, String)| {
+            lua_db(lua, &db_file, &notes_dir, |db| api::agent_additions(&db))
         })?,
     )?;
 

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use pulldown_cmark::{Event, Options, Parser, html};
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
 
 use crate::db::{Db, DbValue};
 use crate::{Result, MyError};
@@ -124,13 +124,90 @@ pub fn render_markdown(md: &str, current_note_id: &str) -> String {
     options.insert(Options::ENABLE_TABLES);
     options.insert(Options::ENABLE_STRIKETHROUGH);
     options.insert(Options::ENABLE_TASKLISTS);
-    let parser = Parser::new_ext(&md, options).map(|ev| match ev {
+    let parser = Parser::new_ext(&md, options);
+    let events = expand_highlight_events(parser.map(|ev| match ev {
         Event::Html(text) | Event::InlineHtml(text) => Event::Text(text),
         other => other,
-    });
+    }));
     let mut html_out = String::new();
-    html::push_html(&mut html_out, parser);
+    html::push_html(&mut html_out, events.into_iter());
     add_heading_ids(&html_out)
+}
+
+fn expand_highlight_events<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> {
+    let mut out = Vec::new();
+    let mut in_code = 0usize;
+    for ev in events {
+        match ev {
+            Event::Start(Tag::CodeBlock(_)) => {
+                in_code += 1;
+                out.push(ev);
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                in_code = in_code.saturating_sub(1);
+                out.push(ev);
+            }
+            Event::Code(_) => out.push(ev),
+            Event::Text(text) if in_code == 0 => expand_highlights_in_text(&text, &mut out),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn expand_highlights_in_text<'a>(text: &str, out: &mut Vec<Event<'a>>) {
+    // Handle ==highlight== and ++agent addition++ in plain text events.
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    let mut plain_start = 0;
+    while i < bytes.len() {
+        let (delim, class) = if i + 1 < bytes.len() && bytes[i] == b'=' && bytes[i + 1] == b'=' {
+            ("==", None)
+        } else if i + 1 < bytes.len() && bytes[i] == b'+' && bytes[i + 1] == b'+' {
+            ("++", Some("agent-addition"))
+        } else {
+            i += 1;
+            continue;
+        };
+        let d = delim.as_bytes();
+        if let Some(end) = find_closing_delim(bytes, i + 2, d) {
+            if end > i + 2 {
+                if plain_start < i {
+                    out.push(Event::Text(text[plain_start..i].to_string().into()));
+                }
+                let inner = &text[i + 2..end];
+                if let Some(cls) = class {
+                    out.push(Event::InlineHtml(format!("<mark class=\"{}\">", cls).into()));
+                } else {
+                    out.push(Event::InlineHtml("<mark>".into()));
+                }
+                // Recursively handle nested/other highlights inside.
+                expand_highlights_in_text(inner, out);
+                out.push(Event::InlineHtml("</mark>".into()));
+                i = end + 2;
+                plain_start = i;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if plain_start < text.len() {
+        out.push(Event::Text(text[plain_start..].to_string().into()));
+    }
+}
+
+fn find_closing_delim(bytes: &[u8], from: usize, delim: &[u8]) -> Option<usize> {
+    let mut i = from;
+    while i + 1 < bytes.len() {
+        if bytes[i] == delim[0] && bytes[i + 1] == delim[1] {
+            return Some(i);
+        }
+        if bytes[i] == b'\n' {
+            return None;
+        }
+        i += 1;
+    }
+    None
 }
 
 fn add_heading_ids(html: &str) -> String {

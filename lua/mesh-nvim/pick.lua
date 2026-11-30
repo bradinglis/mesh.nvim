@@ -297,4 +297,35 @@ function M.from_semantic(items, title)
   })
 end
 
+function M.from_agent_additions(items)
+  local entries = vim.tbl_map(function(n)
+    local title = n.title or ""
+    local hl_text = n.highlight_text or n.text or ""
+    return {
+      text = hl_text .. " " .. title .. " " .. (n.id or ""),
+      title = title,
+      highlight_text = hl_text,
+      icon = icon_dict[n.type] or "",
+      file = n.path,
+      id = n.id,
+      pos = { n.line or 1, n.start_col or 0 },
+      end_pos = { n.line or 1, n.end_col or 0 },
+      link = "[[" .. (n.id or "") .. "|" .. title .. "]]",
+    }
+  end, items)
+
+  snacks_picker.pick(vim.tbl_deep_extend("force", picker_opts, {
+    title = "Agent additions",
+    items = entries,
+    format = function(item, _)
+      local ret = {}
+      ret[#ret + 1] = { set_string_width(item.icon, 2) .. " ", "Fg" }
+      ret[#ret + 1] = { set_string_width(item.highlight_text, 60) .. " ", "MeshAgentAddition" }
+      ret[#ret + 1] = { set_string_width(item.title, 35) .. " ", "markdownBoldItalic" }
+      ret[#ret + 1] = { item.id, "Grey" }
+      return ret
+    end,
+  }))
+end
+
 return M

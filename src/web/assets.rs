@@ -92,6 +92,7 @@ a:hover { text-decoration-color: var(--blue); }
 .content th, .content td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
 .content th { background: var(--bg-dim); }
 .content mark { background: var(--bg-green); color: inherit; padding: 0 2px; border-radius: 2px; }
+.content mark.agent-addition { background: var(--bg-purple); color: inherit; padding: 0 2px; border-radius: 2px; box-shadow: inset 0 -2px 0 rgba(223,105,186,.35); }
 .content hr { border: none; border-top: 1px solid var(--bg4); }
 .sidebar { padding: 16px; align-self: start; position: sticky; top: 84px; }
 .sidebar h3 { margin: 0 0 10px; font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; color: var(--grey1); }

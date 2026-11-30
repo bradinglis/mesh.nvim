@@ -43,6 +43,10 @@ pub fn tag_notes(db: &Db, tag: &str) -> Result<DbValue> {
     db.get_tag_notes(tag.to_string())
 }
 
+pub fn agent_additions(db: &Db) -> Result<DbValue> {
+    db.get_agent_additions()
+}
+
 pub fn note_anchors(db: &Db, id: &str) -> Result<DbValue> {
     db.get_note_anchors(id.to_string())
 }

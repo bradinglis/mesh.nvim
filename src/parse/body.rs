@@ -4,7 +4,7 @@ use crate::{NoteId, Result};
 use regex::Regex;
 use std::sync::LazyLock;
 
-use crate::note::{Anchor, ContentLine, Note, NoteType, Ref, RefLoc, RefNode};
+use crate::note::{Anchor, ContentLine, Highlight, HighlightKind, Note, NoteType, Ref, RefLoc, RefNode};
 
 pub(crate) struct BodyParsing {
     id: Option<String>,
@@ -15,6 +15,7 @@ pub(crate) struct BodyParsing {
     refs: Vec<Ref>,
     ref_list: Vec<Ref>,
     headings: Vec<Anchor>,
+    highlights: Vec<Highlight>,
     line_num: usize,
 }
 
@@ -30,6 +31,7 @@ impl BodyParsing {
             refs: vec![],
             ref_list: vec![],
             headings: vec![],
+            highlights: vec![],
             line_num,
         })
     }
@@ -62,6 +64,7 @@ impl BodyParsing {
                     author: frontmatter.author,
                     lines: self.line_num,
                     headings: self.headings,
+                    highlights: self.highlights,
                     frontmatter_lines: frontmatter.lines,
                     path: None,
                     hash: None,
@@ -79,6 +82,7 @@ impl BodyParsing {
                 author: vec![],
                 lines: self.line_num,
                 headings: self.headings,
+                highlights: self.highlights,
                 frontmatter_lines: 0,
                 path: None,
                 hash: None,
@@ -111,6 +115,12 @@ impl BodyParsing {
         }
         if text.starts_with('[') {
             self.get_reference_list(&text);
+        }
+        if text.contains("==") {
+            self.get_highlights(&text, "==", HighlightKind::Highlight);
+        }
+        if text.contains("++") {
+            self.get_highlights(&text, "++", HighlightKind::AgentAddition);
         }
 
         self.contents
@@ -219,6 +229,31 @@ impl BodyParsing {
                 RefLoc::Body(self.line_num, range.start, range.end),
                 None,
             ));
+        }
+    }
+
+    fn get_highlights(&mut self, line: &str, delim: &str, kind: HighlightKind) {
+        static RE_HL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"==([^=\n][^=\n]*?)==|==([^=\n])==").unwrap());
+        static RE_AGENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\+\+([^\+\n][^\+\n]*?)\+\+|\+\+([^\+\n])\+\+").unwrap());
+
+        let captures = match delim {
+            "==" => RE_HL.captures_iter(line),
+            "++" => RE_AGENT.captures_iter(line),
+            _ => return,
+        };
+
+        for cap in captures {
+            let Some(m) = cap.get(0) else { continue; };
+            let text = cap.get(1).or_else(|| cap.get(2)).map(|m| m.as_str()).unwrap_or_default();
+            if text.trim().is_empty() {
+                continue;
+            }
+            self.highlights.push(Highlight {
+                note_id: self.id.clone(),
+                kind,
+                text: text.to_string(),
+                loc: RefLoc::Body(self.line_num, m.start(), m.end()),
+            });
         }
     }
 }

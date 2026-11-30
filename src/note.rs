@@ -10,6 +10,7 @@ pub(crate) struct Note {
     pub(crate) tags: Vec<Ref>,
     pub(crate) links: Vec<Ref>,
     pub(crate) headings: Vec<Anchor>,
+    pub(crate) highlights: Vec<Highlight>,
     pub(crate) contents: Vec<ContentLine>,
     pub(crate) source_parents: Vec<Ref>,
     pub(crate) author: Vec<Ref>,
@@ -91,6 +92,29 @@ pub struct Anchor {
     pub(crate) heading_link: String,
     pub(crate) loc: RefLoc,
     pub(crate) level: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HighlightKind {
+    Highlight,
+    AgentAddition,
+}
+
+impl HighlightKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Highlight => "highlight",
+            Self::AgentAddition => "agent_addition",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Highlight {
+    pub(crate) note_id: Option<String>,
+    pub(crate) kind: HighlightKind,
+    pub(crate) text: String,
+    pub(crate) loc: RefLoc,
 }
 
 impl Anchor {

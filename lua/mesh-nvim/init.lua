@@ -21,6 +21,8 @@ end
 M.setup = function(opts)
   config.set_opts(opts)
 
+  vim.api.nvim_set_hl(0, "MeshAgentAddition", { bg = "#fae8e2", fg = "#df69ba", default = true })
+
   M.update()
   comp.register_providers()
   if config.config.semantic.enabled ~= false then
@@ -38,6 +40,9 @@ M.setup = function(opts)
   vim.api.nvim_create_user_command("MeshEmbed", function()
     embed.refresh()
   end, { desc = "Refresh semantic embeddings in the background" })
+  vim.api.nvim_create_user_command("MeshAgentAdditions", function()
+    find.agent_additions()
+  end, { desc = "List agent additions (todos)" })
 
   local group = vim.api.nvim_create_augroup("mesh", { clear = true })
 
