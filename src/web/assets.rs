@@ -120,6 +120,18 @@ async function ok(r) { if (!r.ok) throw new Error(await r.text()); return r.json
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function norm(s) { return String(s || '').toLowerCase(); }
 function arr(v) { return Array.isArray(v) ? v : (v ? [v] : []); }
+function noteById(id) { return (state.index||[]).find(n => n.id === id); }
+function noteLabel(id) {
+  const n = noteById(id);
+  if (!n) return id;
+  let label = n.title || n.id;
+  if (n.type === 'source') {
+    const as = arr(n.authors).filter(Boolean);
+    if (as.length) label += ' — ' + as.join(', ');
+  }
+  return label;
+}
+function noteLink(id, extraClass='') { const cls = extraClass ? ` class="${extraClass}"` : ''; return `<a${cls} href="/note/${encodeURIComponent(id)}">${esc(noteLabel(id))}</a>`; }
 
 function onSearchInput() {
   clearTimeout(state.searchTimer);
@@ -185,14 +197,15 @@ function noteItem(n) {
   const tags = arr(n.tags).slice(0,8).map(t => `<a class="pill" href="/tag/${encodeURIComponent(t)}">#${esc(t)}</a>`).join('');
   const authors = arr(n.authors).slice(0,4).map(a => `<span class="muted">${esc(a)}</span>`).join(', ');
   return `<article class="panel list-item"><h3><a href="/note/${encodeURIComponent(n.id)}">${esc(n.title || n.id)}</a></h3>
-    <div class="meta"><span class="pill type">${esc(n.type||'note')}</span><span>${esc(n.id)}</span>${authors?`<span>${authors}</span>`:''}<span>${esc(fmtDate(n.modified))}</span></div>
+    <div class="meta"><span class="pill type">${esc(n.type||'note')}</span>${authors?`<span>${authors}</span>`:''}<span>${esc(fmtDate(n.modified))}</span></div>
     <div class="pills" style="margin-top:8px">${tags}</div></article>`;
 }
 
 function semanticItem(h) {
   const heading = h.heading ? ` <span class="muted">/ ${esc(h.heading)}</span>` : '';
-  return `<article class="panel list-item"><h3><a href="/note/${encodeURIComponent(h.note_id)}">${esc(h.title || h.note_id)}</a>${heading}</h3>
-    <div class="meta"><span class="pill type">score ${Number(h.score||0).toFixed(3)}</span><span>${esc(h.note_id)}</span>${h.line?`<span>line ${esc(h.line)}</span>`:''}</div>
+  const title = noteLabel(h.note_id) || h.title || h.note_id;
+  return `<article class="panel list-item"><h3><a href="/note/${encodeURIComponent(h.note_id)}">${esc(title)}</a>${heading}</h3>
+    <div class="meta"><span class="pill type">score ${Number(h.score||0).toFixed(3)}</span>${h.line?`<span>line ${esc(h.line)}</span>`:''}</div>
     ${h.snippet?`<div class="muted" style="margin-top:8px">${esc(h.snippet)}</div>`:''}</article>`;
 }
 
@@ -253,27 +266,30 @@ async function renderNote(id) {
     const meta = note.meta || {};
     const fm = note.frontmatter || {};
     const tags = arr(meta.tags).map(t => `<a class="pill" href="/tag/${encodeURIComponent(t)}">#${esc(t)}</a>`).join('');
-    const authors = arr(meta.authors).map(a => `<span class="pill">${esc(a)}</span>`).join('');
-    const fmLinks = (k) => arr(fm[k]).map(v => `<a href="/note/${encodeURIComponent(v)}">${esc(v)}</a>`).join(', ') || '<span class="muted">-</span>';
+    const authorIds = arr(fm.author);
+    const authorLinks = authorIds.map(a => noteLink(a, 'pill')).join('');
+    const fmRefLinks = (k) => arr(fm[k]).map(v => noteLink(v)).join(', ');
+    const metaItems = [];
+    const aliases = String(fm.aliases || '').trim();
+    if (aliases && aliases !== '[]') metaItems.push(metaItem('Aliases', esc(aliases)));
+    metaItems.push(metaItem('Modified', esc(fmtDate(meta.modified))));
+    if (tags) metaItems.push(metaItem('Tags', tags));
+    if (authorLinks) metaItems.push(metaItem('Authors', `<div class="pills">${authorLinks}</div>`));
+    const parents = fmRefLinks('source_parents');
+    if (parents) metaItems.push(metaItem('Source parents', parents));
+    const refs = fmRefLinks('references');
+    if (refs) metaItems.push(metaItem('References', refs));
     app.innerHTML = `
-      <div class="section-head"><div><h1 class="page-title">${esc(meta.title || id)}</h1><div class="muted">${esc(meta.id || id)}</div></div><span class="pill type">${esc(meta.type||'note')}</span></div>
+      <div class="section-head"><div><h1 class="page-title">${esc(meta.title || id)}</h1></div><span class="pill type">${esc(meta.type||'note')}</span></div>
       <section class="panel meta-grid">
-        ${metaItem('ID', `<code>${esc(meta.id||id)}</code>`)}
-        ${metaItem('Type', esc(meta.type||'-'))}
-        ${metaItem('Modified', esc(fmtDate(meta.modified)))}
-        ${metaItem('Path', `<code>${esc(meta.path||'-')}</code>`)}
-        ${metaItem('Aliases', esc(fm.aliases || '-'))}
-        ${metaItem('Tags', tags || '<span class="muted">-</span>')}
-        ${metaItem('Authors', authors || '<span class="muted">-</span>')}
-        ${metaItem('Source parents', fmLinks('source_parents'))}
-        ${metaItem('References', fmLinks('references'))}
+        ${metaItems.join('')}
       </section>
       <div class="layout">
         <article class="panel content">${note.body_html || '<p class="muted">No content.</p>'}</article>
         <aside class="panel sidebar">
           ${linkSection('Anchors', arr(note.anchors).map(a => `<li><a href="#${encodeURIComponent(slug(a.title||a.id||''))}">${esc(a.title||a.id)}</a></li>`))}
-          ${linkSection('Backlinks', arr(note.backlinks).filter(b=>b.direction==='back').map(b => `<li><a href="/note/${encodeURIComponent(b.id)}">${esc(b.title||b.id)}</a> <span class="muted">${esc(b.kind||'')}</span></li>`))}
-          ${linkSection('Outlinks', arr(note.backlinks).filter(b=>b.direction==='forward').map(b => `<li><a href="/note/${encodeURIComponent(b.id)}">${esc(b.title||b.id)}</a> <span class="muted">${esc(b.kind||'')}</span></li>`))}
+          ${linkSection('Backlinks', arr(note.backlinks).filter(b=>b.direction==='back').map(b => `<li><a href="/note/${encodeURIComponent(b.id)}">${esc(noteLabel(b.id) || b.title || b.id)}</a> <span class="muted">${esc(b.kind||'')}</span></li>`))}
+          ${linkSection('Outlinks', arr(note.backlinks).filter(b=>b.direction==='forward').map(b => `<li><a href="/note/${encodeURIComponent(b.id)}">${esc(noteLabel(b.id) || b.title || b.id)}</a> <span class="muted">${esc(b.kind||'')}</span></li>`))}
         </aside>
       </div>`;
   } catch (e) {
