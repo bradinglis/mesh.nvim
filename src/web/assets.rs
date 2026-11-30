@@ -121,18 +121,52 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 function norm(s) { return String(s || '').toLowerCase(); }
 function arr(v) { return Array.isArray(v) ? v : (v ? [v] : []); }
 function noteById(id) { return (state.index||[]).find(n => n.id === id); }
+function isAncestorInVault(candidate, descendant, seen=new Set()) {
+  if (!candidate || !descendant || seen.has(descendant)) return false;
+  seen.add(descendant);
+  const d = noteById(descendant);
+  if (!d) return false;
+  const parents = arr(d.source_parents);
+  if (parents.includes(candidate)) return true;
+  return parents.some(p => isAncestorInVault(candidate, p, seen));
+}
+function immediateSourceParents(n) {
+  const parents = arr(n && n.source_parents).filter(Boolean);
+  return parents.filter(p => !parents.some(other => other !== p && isAncestorInVault(p, other)));
+}
 function sourceDisplayName(n, opts={}) {
   if (!n) return '';
   if (n.type !== 'source') return n.title || n.id;
   const authors = arr(n.authors).filter(Boolean);
-  const parts = [];
-  for (const pid of arr(n.source_parents)) {
-    const p = noteById(pid);
-    if (p) parts.push(p.title || p.id);
+  const immed = immediateSourceParents(n);
+  const chainParts = [];
+  if (immed.length === 1) {
+    const primary = noteById(immed[0]);
+    if (primary) {
+      for (const pid of arr(primary.source_parents)) {
+        const p = noteById(pid);
+        if (p) chainParts.push(p.title || p.id);
+      }
+      chainParts.push(primary.title || primary.id);
+    } else {
+      chainParts.push(immed[0]);
+    }
+  } else if (immed.length > 1) {
+    // Multiple independent origins: avoid a misleading single chain.
+    // Show immediate parent titles joined compactly.
+    for (const pid of immed) {
+      const p = noteById(pid);
+      chainParts.push(p ? (p.title || p.id) : pid);
+    }
+  } else {
+    for (const pid of arr(n.source_parents)) {
+      const p = noteById(pid);
+      if (p) chainParts.push(p.title || p.id);
+    }
   }
   const selfTitle = n.title || n.id;
-  if (!opts.omitSelf) parts.push(selfTitle);
-  const chain = parts.join(' › ');
+  if (!opts.omitSelf) chainParts.push(selfTitle);
+  const chain = chainParts.join(' › ');
   if (!chain) return authors.length ? authors.join(', ') : selfTitle;
   return authors.length ? `${authors.join(', ')}: ${chain}` : chain;
 }
@@ -288,9 +322,9 @@ async function renderNote(id) {
     metaItems.push(metaItem('Modified', esc(fmtDate(meta.modified))));
     if (tags) metaItems.push(metaItem('Tags', tags));
     if (authorLinks) metaItems.push(metaItem('Authors', `<div class="pills">${authorLinks}</div>`));
-    const sp = arr(fm.source_parents);
-    const immediateParent = sp.length ? sp[sp.length - 1] : null;
-    if (immediateParent) metaItems.push(metaItem('Source parent', noteLink(immediateParent)));
+    const immed = immediateSourceParents({ source_parents: fm.source_parents });
+    if (immed.length === 1) metaItems.push(metaItem('Source parent', noteLink(immed[0])));
+    else if (immed.length > 1) metaItems.push(metaItem('Source parents', immed.map(p => noteLink(p)).join(', ')));
     const refs = fmRefLinks('references');
     if (refs) metaItems.push(metaItem('References', refs));
     app.innerHTML = `
