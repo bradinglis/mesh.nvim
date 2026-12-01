@@ -1,5 +1,6 @@
 DROP TABLE if exists embeddings;
 DROP TABLE if exists embedding_state;
+DROP TABLE if exists highlights;
 DROP TABLE if exists tags;
 DROP TABLE if exists refs;
 DROP TABLE if exists contents;
@@ -58,4 +59,14 @@ CREATE OR REPLACE TABLE contents (
   text TEXT NOT NULL,
   CONSTRAINT fk_Note FOREIGN KEY (note_id) REFERENCES notes(note_id),
   PRIMARY KEY (note_id, line)
+);
+
+CREATE OR REPLACE TABLE highlights (
+  note_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  line UINTEGER NULL,
+  start_col UINTEGER NULL,
+  end_col UINTEGER NULL,
+  CONSTRAINT fk_Note FOREIGN KEY (note_id) REFERENCES notes(note_id)
 );

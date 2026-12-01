@@ -43,6 +43,10 @@ pub fn tag_notes(db: &Db, tag: &str) -> Result<DbValue> {
     db.get_tag_notes(tag.to_string())
 }
 
+pub fn agent_additions(db: &Db) -> Result<DbValue> {
+    db.get_agent_additions()
+}
+
 pub fn note_anchors(db: &Db, id: &str) -> Result<DbValue> {
     db.get_note_anchors(id.to_string())
 }
@@ -93,29 +97,20 @@ fn run_search(
     ))
 }
 
-#[cfg(feature = "semantic")]
+/// Build the configured embedder. All three entry points go through this so
+/// a search can never use a different vector space than the index did.
 fn query_embedder(db_file: &str) -> Result<Box<dyn crate::embeddings::Embedder>> {
-    Ok(Box::new(crate::embeddings::OnnxEmbedder::load(Path::new(
-        db_file,
-    ))?))
+    crate::embed_provider::EmbedConfig::from_env()?.embedder(Path::new(db_file))
 }
 
-#[cfg(not(feature = "semantic"))]
-fn query_embedder(_db_file: &str) -> Result<Box<dyn crate::embeddings::Embedder>> {
-    Err(crate::MyError::String(
-        "built without the semantic feature".to_string(),
-    ))
-}
-
-#[cfg(feature = "semantic")]
 pub fn embed_refresh(
     notes_dir: &str,
     db_file: &str,
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<String> {
-    let embedder = crate::embeddings::OnnxEmbedder::load(Path::new(db_file))?;
+    let embedder = query_embedder(db_file)?;
     let report = crate::embed_index::update_embeddings(
-        &embedder,
+        embedder.as_ref(),
         Path::new(notes_dir),
         Path::new(db_file),
         progress,
@@ -132,26 +127,13 @@ pub fn embed_refresh(
     ))
 }
 
-#[cfg(not(feature = "semantic"))]
-pub fn embed_refresh(
-    _notes_dir: &str,
-    _db_file: &str,
-    _progress: &mut dyn FnMut(usize, usize),
-) -> Result<String> {
-    Err(crate::MyError::String(
-        "built without the semantic feature".to_string(),
-    ))
-}
-
-#[cfg(feature = "semantic")]
 pub fn warm_model(db_file: &str) -> Result<String> {
-    crate::embeddings::OnnxEmbedder::load(Path::new(db_file))?;
+    let config = crate::embed_provider::EmbedConfig::from_env()?;
+    let embedder = config.embedder(Path::new(db_file))?;
+    if config.kind != crate::embed_provider::ProviderKind::Onnx {
+        // Loading a remote backend is cheap; one tiny call also validates the
+        // endpoint, credentials and model before a background refresh starts.
+        embedder.embed(&["mesh embedding warm-up".to_string()])?;
+    }
     Ok("embedding model ready".to_string())
-}
-
-#[cfg(not(feature = "semantic"))]
-pub fn warm_model(_db_file: &str) -> Result<String> {
-    Err(crate::MyError::String(
-        "built without the semantic feature".to_string(),
-    ))
 }

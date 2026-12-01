@@ -296,6 +296,30 @@ impl Anchor {
     }
 }
 
+#[derive(Debug)]
+pub struct Highlight {
+    note_id: String,
+    kind: String,
+    text: String,
+    line: Option<usize>,
+    start_col: Option<usize>,
+    end_col: Option<usize>,
+}
+
+impl Highlight {
+    fn from_highlight(from: note::Highlight) -> Result<Self> {
+        let (line, start_col, end_col) = from.loc.get_loc();
+        Ok(Self {
+            note_id: from.note_id.ok_or(MyError::OtherError)?,
+            kind: from.kind.as_str().to_string(),
+            text: from.text,
+            line: Some(line),
+            start_col: Some(start_col),
+            end_col: Some(end_col),
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum DbValue {
     List(Vec<DbValue>),
@@ -398,6 +422,7 @@ impl Db {
         }
 
         db.ensure_embedding_schema()?;
+        db.ensure_highlight_schema()?;
         Ok(db)
     }
 
@@ -467,7 +492,7 @@ impl Db {
             let placeholders = vec!["?"; to_remove.len()].join(", ");
             let note_ids = format!("select note_id from notes where path in ({placeholders})");
 
-            for table in ["tags", "contents", "refs", "anchors"] {
+            for table in ["tags", "contents", "refs", "anchors", "highlights"] {
                 self.connection.execute(
                     &format!("delete from {table} where note_id in ({note_ids})"),
                     params_from_iter(&to_remove),
@@ -488,6 +513,7 @@ impl Db {
         let mut tags: Vec<Tag> = Vec::new();
         let mut references: Vec<Reference> = Vec::new();
         let mut headings: Vec<Anchor> = Vec::new();
+        let mut highlights: Vec<Highlight> = Vec::new();
         let mut content: Vec<Content> = Vec::new();
 
         for mut note in to_add {
@@ -526,6 +552,12 @@ impl Db {
                     Err(error) => messages.push(format!("Error: {error}")),
                 }
             }
+            for highlight in note.highlights.drain(..) {
+                match Highlight::from_highlight(highlight) {
+                    Ok(highlight) => highlights.push(highlight),
+                    Err(error) => messages.push(format!("Error: {error}")),
+                }
+            }
             match Note::from_note(note) {
                 Ok(note) => notes.push(note),
                 Err(error) => messages.push(format!("Error: {error}")),
@@ -537,6 +569,7 @@ impl Db {
         let mut app_references = self.connection.appender("refs")?;
         let mut app_contents = self.connection.appender("contents")?;
         let mut app_headings = self.connection.appender("anchors")?;
+        let mut app_highlights = self.connection.appender("highlights")?;
 
         app_notes.append_rows(notes.into_iter().filter_map(|x| {
             Some((
@@ -590,11 +623,16 @@ impl Db {
                 .map(|content| (content.note_id, content.line_num, content.text)),
         )?;
 
+        app_highlights.append_rows(highlights.into_iter().map(|h| {
+            (h.note_id, h.kind, h.text, h.line, h.start_col, h.end_col)
+        }))?;
+
         app_notes.flush()?;
         app_tags.flush()?;
         app_references.flush()?;
         app_contents.flush()?;
         app_headings.flush()?;
+        app_highlights.flush()?;
 
         Ok(messages)
     }
@@ -605,6 +643,20 @@ impl Db {
         self.connection.execute(
             "insert into metadata values (?)",
             [self.notes_path.to_str().unwrap_or("").to_string()], // empty list of parameters
+        )?;
+        Ok(())
+    }
+
+    pub fn ensure_highlight_schema(&self) -> Result<()> {
+        self.connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS highlights (
+              note_id TEXT NOT NULL,
+              kind TEXT NOT NULL,
+              text TEXT NOT NULL,
+              line UINTEGER NULL,
+              start_col UINTEGER NULL,
+              end_col UINTEGER NULL
+            );",
         )?;
         Ok(())
     }
@@ -632,6 +684,20 @@ impl Db {
                 include_str!("../sql/notes_details.sql")
             ),
             [tag],
+        )
+    }
+
+    pub fn get_agent_additions(&self) -> Result<DbValue> {
+        self.run_and_return_list(
+            &format!(
+                "select full_notes.*, h.kind, h.text as highlight_text, h.line, h.start_col, h.end_col
+                 from (select * from highlights where kind = 'agent_addition') as h
+                 inner join ({}) as full_notes on h.note_id = full_notes.id
+                 order by full_notes.modified desc, h.line asc, h.start_col asc
+                ",
+                include_str!("../sql/notes_details.sql")
+            ),
+            [],
         )
     }
 
@@ -673,7 +739,7 @@ impl Db {
                     any_value(notes.note_title) as title,
                     any_value(notes.note_type) as note_type,
                     list(distinct authors.to_anchor) as authors,
-                    list(distinct parents.to_anchor) as source_parents,
+                    (select list(to_anchor order by line, start_col) from (select distinct to_anchor, line, start_col from refs where kind = 'parent' and note_id = notes.note_id)) as source_parents,
                     list(distinct f_refs.to_anchor) as references,
                     list(distinct tags.tag) as tags
                 from notes

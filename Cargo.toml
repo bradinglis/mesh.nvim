@@ -17,7 +17,11 @@ mlua = {version = "0.11", features = ["module", "luajit"]}
 pdf_oxide = "0.3.78"
 rapidhash = "4.4.1"
 regex = "1.12.3"
+serde_json = "1.0"
 thiserror = "2.0.18"
+# Remote embedding providers (OpenAI-compatible `/v1/embeddings`). ureq's
+# default features use rustls with bundled roots, so no OpenSSL is needed.
+ureq = "3.5.2"
 
 # Semantic search. Exact pins: ort's API version and fastembed's model
 # handling move together. rustls avoids an OpenSSL dependency in the Nix

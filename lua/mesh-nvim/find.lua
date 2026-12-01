@@ -51,6 +51,12 @@ function M.tags()
   end, pick.from_tags)
 end
 
+function M.agent_additions()
+  find(function()
+    return bin.get_agent_additions(config.current_vault.dir, config.current_vault.db)
+  end, pick.from_agent_additions)
+end
+
 function M.links()
   local current_buf = vim.api.nvim_get_current_buf()
   local note_id = vim.split(vim.fs.basename(vim.api.nvim_buf_get_name(current_buf)), "%.")[1]

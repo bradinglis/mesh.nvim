@@ -44,7 +44,7 @@ mesh search  "how does commodity fetishism work" --vault ~/zettel
 | Command | Description |
 | --- | --- |
 | `update` | Scan the vault and update the index (read-write) |
-| `embed [--warm]` | Refresh embeddings; `--warm` only loads the model |
+| `embed [--warm]` | Refresh embeddings; `--warm` only loads/pings the configured model |
 | `serve` | Serve the zettelkasten web frontend (read-only) |
 | `notes` | List notes |
 | `thin-notes` | List notes without tags or authors |
@@ -84,6 +84,19 @@ mesh search "gift exchange" --pretty --limit 5
 
 Table columns are a curated subset per command; use `--format json` for the full
 record (paths, scores, and the individual signal weights).
+
+### Embedding provider
+
+`embed` and `search` use local ONNX by default. Set `MESH_EMBED_PROVIDER=openai`
+for any OpenAI-compatible `/v1/embeddings` endpoint, or `opencode-go` for
+OpenCode Go's preset endpoint. `MESH_EMBED_URL`, `MESH_EMBED_MODEL`,
+`MESH_EMBED_API_KEY` (or `MESH_EMBED_API_KEY_ENV`), `MESH_EMBED_DIM` and
+`MESH_EMBED_BATCH` complete the configuration. See
+[`embeddings.md`](embeddings.md); for OpenCode Go:
+
+```sh
+MESH_EMBED_PROVIDER=opencode-go OPENCODE_API_KEY=... mesh embed
+```
 
 ### Search options
 

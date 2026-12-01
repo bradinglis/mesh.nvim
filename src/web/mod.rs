@@ -224,7 +224,8 @@ fn api_authors(config: &ServeConfig) -> Result<Response<std::io::Cursor<Vec<u8>>
 }
 
 fn api_note(config: &ServeConfig, id: &str) -> Result<Response<std::io::Cursor<Vec<u8>>>> {
-    let value = with_db(config, |db| render::note_detail(db, id))?;
+    let vault = config.vault_path.as_deref().map(std::path::Path::new);
+    let value = with_db(config, |db| render::note_detail(db, id, vault))?;
     Ok(json_response(value))
 }
 
