@@ -26,9 +26,7 @@ pub trait Embedder {
 #[cfg(feature = "semantic")]
 pub const BGE_QUERY_PREFIX: &str = "Represent this sentence for searching relevant passages: ";
 
-#[cfg(feature = "semantic")]
 pub const ONNX_MODEL_ID: &str = "BAAI/bge-small-en-v1.5";
-#[cfg(feature = "semantic")]
 pub const ONNX_DIM: usize = 384;
 
 /// Loaded once per process and shared by the warm-up and indexing threads.

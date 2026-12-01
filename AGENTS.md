@@ -60,6 +60,8 @@ Neovim plugin for a Markdown note vault: Rust `cdylib` (`mesh`) indexes notes in
 
 - ONNX Runtime is loaded dynamically (`ort` `load-dynamic`). The dev shell exports `ORT_DYLIB_PATH`; the Nix plugin writes `lua/mesh-nvim/runtime.lua` with the pinned path (nixpkgs `onnxruntime` 1.27.1 via `flake.lock`; ort needs API >= 17). Elsewhere, set `ORT_DYLIB_PATH` before loading the plugin.
 - Model weights (`BAAI/bge-small-en-v1.5`) download on first use to `<db dir>/models` (`stdpath("data")/mesh/models`). Nothing is fetched at build time.
+- Remote embeddings are opt-in: `semantic.provider` in `setup()` (or `MESH_EMBED_*` env vars) selects local ONNX (default), a generic OpenAI-compatible endpoint, or the `opencode-go` preset. `src/embed_provider.rs` resolves config from the environment so the embed thread and search calls agree; the API key comes from `OPENCODE_API_KEY` / `MESH_EMBED_API_KEY`, never a tracked config file. Docs: `docs/embeddings.md`.
+- Switching provider/model changes `embedding_state` and forces one full rebuild; unchanged chunks are otherwise skipped via `text_hash`. A response vector with the wrong dimension is an error, never a silent cosine 0.
 - Embedding refresh (`lua/mesh-nvim/embed.lua`) runs in its own thread, is never joined by `util.try`, and runs after saves (debounced). Warm-up runs at setup.
 - `tests/smoke.lua` downloads the model only when `MESH_SMOKE_MODEL=1`; `cargo test --lib` uses a fake embedder and needs no network.
 

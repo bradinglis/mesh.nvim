@@ -179,7 +179,7 @@ mesh.embed_status()                 -- "Embedding 42%" for a statusline, "" when
 - New `lua/mesh-nvim/semantic.lua` wraps the calls with `util.try`, and `pick.from_semantic(hits, title)` builds the snacks picker (score, scope icon, title, heading, snippet; file preview at `line`; `confirm` -> `buf.open{path,row,col}`).
 - If the Rust build lacks the feature (`mesh.semantic_search_prompt == nil`), Lua notifies instead of erroring.
 - `warm_model()` is called once from `setup` in a worker thread, followed by a refresh so an interrupted index resumes at startup. A search before the model is ready shows "model loading".
-- Config: `semantic = { enabled, limit, weights, model, group, max_per_note, max_per_author, high_score }` in `config.lua`.
+- Config: `semantic = { enabled, limit, weights, model, provider, group, max_per_note, max_per_author, high_score }` in `config.lua`. Remote providers (`provider = { kind = "opencode-go", ... }`) and their environment variables are documented in [`embeddings.md`](embeddings.md).
 
 ## Build and packaging
 

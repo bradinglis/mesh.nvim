@@ -7,6 +7,15 @@ local M = {}
 ---@field dir string
 ---@field db? string
 
+---@class embed_provider
+---@field kind? string "onnx" (default), "openai" or "opencode-go"
+---@field url? string Full embeddings endpoint (required for "openai")
+---@field model? string Model id sent to the endpoint
+---@field api_key? string Prefer setting this in the environment
+---@field api_key_env? string Environment variable holding the key
+---@field dim? number Vector dimension (probed when omitted)
+---@field batch? number Inputs per request (default 64)
+
 ---@class opts
 ---@field vaults table<string, string|vault_config>
 
@@ -25,6 +34,9 @@ M.config = {
     max_per_note = 2,
     max_per_author = 2,
     high_score = 0.85,
+    -- Empty by default: local ONNX stays the shipped default. See
+    -- docs/embeddings.md for HTTP provider examples.
+    provider = {},
   },
 }
 
@@ -40,6 +52,25 @@ function M.set_opts(opts)
   local defaults = M.config.semantic
   M.config = vim.tbl_extend("force", M.config, opts or {})
   M.config.semantic = vim.tbl_deep_extend("force", defaults, (opts and opts.semantic) or {})
+
+  -- Export provider settings to the process environment. Rust reads them at
+  -- every entry point, and libuv worker threads inherit them, so the embed
+  -- thread and the search calls cannot disagree about the active model.
+  local provider = M.config.semantic.provider or {}
+  local provider_env = {
+    kind = "MESH_EMBED_PROVIDER",
+    url = "MESH_EMBED_URL",
+    model = "MESH_EMBED_MODEL",
+    api_key = "MESH_EMBED_API_KEY",
+    api_key_env = "MESH_EMBED_API_KEY_ENV",
+    dim = "MESH_EMBED_DIM",
+    batch = "MESH_EMBED_BATCH",
+  }
+  for field, name in pairs(provider_env) do
+    if provider[field] ~= nil then
+      vim.env[name] = tostring(provider[field])
+    end
+  end
 
   local db_root = util.get_paths().data_dir
   vim.fn.mkdir(db_root, "p")
