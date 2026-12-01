@@ -1955,7 +1955,9 @@ dependencies = [
  "pdf_oxide",
  "rapidhash",
  "regex",
+ "serde_json",
  "thiserror",
+ "ureq",
 ]
 
 [[package]]

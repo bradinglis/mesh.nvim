@@ -5,6 +5,7 @@ pub mod cli;
 pub mod create;
 pub mod db;
 pub mod embed_index;
+pub mod embed_provider;
 pub mod embed_store;
 pub mod embeddings;
 pub mod file;

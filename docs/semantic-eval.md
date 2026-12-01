@@ -81,3 +81,16 @@ Latency and profile (copy of the zettel database, 3,975 chunks, warm):
 | total, prompt search | ~160-230 ms |
 
 The corpus scan is linear in the number of chunks. This is fine at this vault size, but a medium vault (around ten times larger) would make each search roughly a second. The likely fixes are caching vectors in memory with invalidation, or an ANN index. This is deliberately deferred: there is no larger vault to measure against yet. Revisit it before advertising the feature for medium or large vaults.
+
+## Remote provider comparison (December 2026)
+
+Same script and query sets, against copies of the current database (691 notes, **2,535 chunks** — the chunk count changed since the Phase 6 numbers above, so absolute figures are not comparable). Full table and provider setup: [`embeddings.md`](embeddings.md).
+
+| Backend | Model | First index | A recall / MRR | B recall / MRR | Mean query A / B |
+| --- | --- | --- | --- | --- | --- |
+| ONNX (local) | bge-small-en-v1.5 | 56 s | 9/10, 0.750 | 12/12, 0.903 | 247 / 161 ms |
+| OpenCode Go | text-embedding-3-small | 136 s | 8/10, 0.700 | 12/12, 1.000 | 675 / 637 ms |
+| OpenCode Go | qwen3-embedding-8b | 234 s | 10/10, 0.833 | 12/12, 0.764 | 968 / 1053 ms |
+| OpenCode Go | gemini-embedding-2 | 167 s | 9/10, 0.800 | 12/12, 0.944 | 1191 / 1170 ms |
+
+qwen3-embedding-8b is the only model with 22/22 recall and the best set-A MRR; text-embedding-3-small is the fastest remote model but misses two set-A queries. Remote queries add a network round trip to the ~160 ms local path.
